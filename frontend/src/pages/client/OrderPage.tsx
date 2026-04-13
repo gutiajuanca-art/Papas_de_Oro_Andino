@@ -282,9 +282,9 @@ export default function OrderPage() {
       {/* Footer fijo con total y botón */}
       {view === 'carrito' && items.length > 0 && (
         <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-carbon-800 border-t border-carbon-700 px-4 pt-4 pb-6 safe-bottom">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-carbon-600 font-medium">Total</span>
-            <span className="text-2xl font-display font-bold text-oro-400">{formatCurrency(total())}</span>
+          <div className="bg-carbon-700 rounded-xl px-4 py-3 mb-3">
+            <p className="text-carbon-600 text-xs mb-1">Total a pagar</p>
+            <p className="text-oro-400 font-display font-black text-3xl">{formatCurrency(total())}</p>
           </div>
           <button
             onClick={handlePedido}

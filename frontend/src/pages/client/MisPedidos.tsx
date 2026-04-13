@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { getPedidosCliente, Pedido } from '../../lib/api';
 import { ESTADO_CONFIG, formatCurrency, formatDate } from '../../lib/helpers';
+import { useClienteSocket } from '../../hooks/useSocket';
 import toast from 'react-hot-toast';
 
 export default function MisPedidos() {
@@ -32,10 +33,17 @@ export default function MisPedidos() {
 
   useEffect(() => {
     cargar();
-    // Polling: actualizar estado cada 15 seg si hay pedido activo
-    const interval = setInterval(() => cargar(true), 15000);
-    return () => clearInterval(interval);
   }, [clienteId]);
+
+  // WebSocket en vez de polling
+  useClienteSocket(clienteId || '', (pedidoActualizado) => {
+    if (['entregado', 'cancelado'].includes(pedidoActualizado.estado)) {
+      setActivo(null);
+      setHistorial((prev) => [pedidoActualizado, ...prev.slice(0, 4)]);
+    } else {
+      setActivo(pedidoActualizado);
+    }
+  });
 
   if (loading) {
     return (
@@ -69,7 +77,31 @@ export default function MisPedidos() {
         </div>
       </header>
 
-      <main className="px-4 pt-4 space-y-6 pb-12">
+      <main className="px-4 pt-4 space-y-4 pb-12">
+        {/* Banner en camino */}
+        {activo?.estado === 'en_camino' && (
+          <div className="bg-oro-500 rounded-2xl p-4 text-center animate-pulse">
+            <p className="text-carbon-900 font-display font-bold text-xl">
+              🚚 ¡Tu pedido está en camino!
+            </p>
+            <p className="text-carbon-900/70 text-sm mt-1">
+              El repartidor va hacia ti
+            </p>
+          </div>
+        )}
+
+        {/* Banner pago confirmado */}
+        {activo?.estado === 'pagado' && (
+          <div className="bg-emerald-500 rounded-2xl p-4 text-center">
+            <p className="text-white font-display font-bold text-xl">
+              💰 Pago confirmado
+            </p>
+            <p className="text-white/70 text-sm mt-1">
+              Preparando tu comprobante...
+            </p>
+          </div>
+        )}
+
         {/* Pedido activo */}
         {activo && (
           <section>
@@ -137,7 +169,6 @@ function PedidoCard({ pedido, destacado }: { pedido: Pedido; destacado?: boolean
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-carbon-700/50 pt-3 space-y-2">
-          {/* Tiempo estimado */}
           {pedido.tiempo_estimado && (
             <div className="bg-oro-500/10 border border-oro-500/20 rounded-xl px-3 py-2">
               <p className="text-oro-400 text-sm font-medium">
@@ -146,7 +177,6 @@ function PedidoCard({ pedido, destacado }: { pedido: Pedido; destacado?: boolean
             </div>
           )}
 
-          {/* Items */}
           {pedido.items.map((item) => (
             <div key={item.id} className="flex justify-between text-sm">
               <span className="text-carbon-600">
@@ -163,7 +193,6 @@ function PedidoCard({ pedido, destacado }: { pedido: Pedido; destacado?: boolean
             <span className="text-oro-400 font-bold">{formatCurrency(pedido.total)}</span>
           </div>
 
-          {/* Nota del admin */}
           {pedido.notas_admin && (
             <div className="bg-carbon-700 rounded-xl px-3 py-2 mt-1">
               <p className="text-xs text-carbon-600 mb-0.5">Nota del repartidor:</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import {
   MapPin, Clock, ChevronDown, ChevronUp,
   Navigation, RefreshCw, Wifi, WifiOff,
@@ -7,6 +7,10 @@ import toast from 'react-hot-toast';
 import { getPedidos, actualizarEstado, Pedido, EstadoPedido } from '../../lib/api';
 import { ESTADO_CONFIG, SIGUIENTE_ESTADO, formatCurrency, formatDate } from '../../lib/helpers';
 import { useAuthStore } from '../../hooks/useAuthStore';
+import { useAdminSocket } from '../../hooks/useSocket';
+import { usePedidosActivos } from '../../hooks/usePedidosActivos';
+
+import { playNuevoPedido } from '../../lib/sounds';
 
 const ESTADOS_FILTRO: { label: string; value: EstadoPedido | 'activos' }[] = [
   { label: 'Activos',     value: 'activos'     },
@@ -23,7 +27,9 @@ export default function AdminPedidos() {
   const [connected, setConnected]   = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const token = useAuthStore((s) => s.token);
-  const sseRef = useRef<EventSource | null>(null);
+  const setCount  = usePedidosActivos((s) => s.setCount);
+  const increment = usePedidosActivos((s) => s.increment);
+  const decrement = usePedidosActivos((s) => s.decrement);
 
   const cargar = async () => {
     try {
@@ -34,6 +40,10 @@ export default function AdminPedidos() {
         data = data.filter((p) => !['entregado', 'cancelado'].includes(p.estado));
       }
       setPedidos(data);
+      // Actualizar badge con activos totales (siempre, independiente del filtro)
+      if (filtro === 'activos') {
+        setCount(data.length);
+      }
     } catch {
       toast.error('Error cargando pedidos');
     } finally {
@@ -41,24 +51,33 @@ export default function AdminPedidos() {
     }
   };
 
-  // SSE para tiempo real
+  // WebSocket tiempo real
+  useAdminSocket(
+    // nuevo-pedido
+    (pedido) => {
+      playNuevoPedido();
+      toast.success('🛒 Nuevo pedido recibido', { duration: 5000 });
+      if (filtro === 'activos') {
+        setPedidos((prev) => [pedido, ...prev]);
+        increment();
+      }
+      setConnected(true);
+    },
+    // pedido-actualizado
+    (pedido) => {
+      setPedidos((prev) =>
+        prev.map((p) => (p.id === pedido.id ? pedido : p)),
+      );
+      if (filtro === 'activos' && ['entregado', 'cancelado'].includes(pedido.estado)) {
+        setPedidos((prev) => prev.filter((p) => p.id !== pedido.id));
+        decrement();
+      }
+    },
+  );
+
+  // Marcar conectado cuando el token está disponible
   useEffect(() => {
-    if (!token) return;
-    const apiUrl = import.meta.env.VITE_API_URL || '/api';
-    // Token en query param porque EventSource no soporta headers custom
-    const url = `${apiUrl}/pedidos/stream?token=${encodeURIComponent(token)}`;
-
-    const es = new EventSource(url);
-
-    es.onopen = () => setConnected(true);
-    es.onerror = () => { setConnected(false); };
-    es.addEventListener('pedidos', (e) => {
-      const data = JSON.parse((e as MessageEvent).data);
-      if (filtro === 'activos') setPedidos(data.pedidos);
-    });
-
-    sseRef.current = es;
-    return () => { es.close(); setConnected(false); };
+    if (token) setConnected(true);
   }, [token]);
 
   // Recargar cuando cambia el filtro
@@ -74,9 +93,9 @@ export default function AdminPedidos() {
       const res = await actualizarEstado(pedidoId, nuevoEstado, extras);
       setPedidos((prev) => prev.map((p) => p.id === pedidoId ? res.data : p));
       toast.success(`Estado → ${ESTADO_CONFIG[nuevoEstado].label}`);
-      // Si se entrega o cancela, quitar de la lista activos
       if (filtro === 'activos' && ['entregado', 'cancelado'].includes(nuevoEstado)) {
         setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
+        decrement();
       }
     } catch (e: any) {
       toast.error(e.response?.data?.message || 'Error al actualizar estado');
@@ -174,6 +193,8 @@ function PedidoAdminCard({
     ? `https://www.google.com/maps/dir/?api=1&origin=${FABRICA_LAT},${FABRICA_LNG}&destination=${pedido.cliente.lat},${pedido.cliente.lng}&travelmode=driving`
     : null;
 
+  const mostrarCobro = ['en_camino', 'pagado'].includes(pedido.estado);
+
   return (
     <div className={`rounded-2xl border overflow-hidden ${
       pedido.estado === 'pendiente'
@@ -226,6 +247,16 @@ function PedidoAdminCard({
               <span className="text-oro-400">{formatCurrency(pedido.total)}</span>
             </div>
           </div>
+
+          {/* Caja de cobro destacada */}
+          {mostrarCobro && (
+            <div className="bg-oro-500 rounded-xl px-4 py-3 flex items-center justify-between">
+              <span className="text-carbon-900 font-bold text-sm">💰 COBRAR AL CLIENTE</span>
+              <span className="text-carbon-900 font-display font-black text-2xl">
+                {formatCurrency(pedido.total)}
+              </span>
+            </div>
+          )}
 
           {/* Nota del cliente */}
           {pedido.notas && (
@@ -281,7 +312,6 @@ function PedidoAdminCard({
 
           {/* Acciones */}
           <div className="flex gap-2">
-            {/* Siguiente estado */}
             {siguiente && (
               <button
                 onClick={() => onCambiarEstado(pedido.id, siguiente, {
@@ -295,7 +325,6 @@ function PedidoAdminCard({
               </button>
             )}
 
-            {/* Cancelar */}
             {!['entregado', 'cancelado'].includes(pedido.estado) && (
               confirmCancel ? (
                 <button

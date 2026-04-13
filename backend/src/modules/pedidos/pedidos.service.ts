@@ -3,6 +3,8 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  forwardRef,
+  Inject,
 } from '@nestjs/common';
 import {
   IsString, IsArray, IsNumber, IsOptional,
@@ -11,6 +13,7 @@ import {
 import { Type } from 'class-transformer';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EstadoPedido } from '@prisma/client';
+import { PedidosGateway } from '../gateway/pedidos.gateway';
 
 export class ItemCarrito {
   @IsString()
@@ -60,7 +63,11 @@ const TRANSICIONES_VALIDAS: Record<EstadoPedido, EstadoPedido[]> = {
 
 @Injectable()
 export class PedidosService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(forwardRef(() => PedidosGateway))
+    private gateway: PedidosGateway,
+  ) {}
 
   // ── Pedidos del cliente (últimos 5 + activo) ───────────────
   async findByCliente(clienteId: string) {
@@ -185,6 +192,7 @@ export class PedidosService {
       return nuevoPedido;
     });
 
+    this.gateway.emitNuevoPedido(pedido);
     return pedido;
   }
 
@@ -200,7 +208,7 @@ export class PedidosService {
       );
     }
 
-    return this.prisma.pedido.update({
+    const pedidoActualizado = await this.prisma.pedido.update({
       where: { id },
       data: {
         estado: dto.estado,
@@ -212,6 +220,9 @@ export class PedidosService {
         items: { include: { producto: true } },
       },
     });
+
+    this.gateway.emitPedidoActualizado(pedidoActualizado);
+    return pedidoActualizado;
   }
 
   // ── SSE: pedidos en tiempo real ────────────────────────────

@@ -4,14 +4,9 @@ import { ShoppingBag, Users, Package, LogOut, Settings } from 'lucide-react';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { useTenantStore } from '../../hooks/useTenantStore';
 import { aplicarTema } from '../../lib/themes';
-import { getTenantMe } from '../../lib/api';
-
-const NAV = [
-  { to: '/admin/pedidos',   icon: ShoppingBag, label: 'Pedidos'   },
-  { to: '/admin/clientes',  icon: Users,        label: 'Clientes'  },
-  { to: '/admin/productos', icon: Package,      label: 'Productos' },
-  { to: '/admin/config',    icon: Settings,     label: 'Config'    },
-];
+import { getTenantMe, getPedidos } from '../../lib/api';
+import { usePedidosActivos } from '../../hooks/usePedidosActivos';
+import { useAdminSocket } from '../../hooks/useSocket';
 
 export default function AdminLayout() {
   const token     = useAuthStore((s) => s.token);
@@ -19,6 +14,10 @@ export default function AdminLayout() {
   const navigate  = useNavigate();
   const config    = useTenantStore((s) => s.config);
   const setConfig = useTenantStore((s) => s.setConfig);
+  const count     = usePedidosActivos((s) => s.count);
+  const setCount  = usePedidosActivos((s) => s.setCount);
+  const increment = usePedidosActivos((s) => s.increment);
+  const decrement = usePedidosActivos((s) => s.decrement);
 
   // Cargar config real del tenant al montar
   useEffect(() => {
@@ -30,6 +29,31 @@ export default function AdminLayout() {
       })
       .catch(() => {});
   }, [token]);
+
+  // Cargar conteo inicial de pedidos activos
+  useEffect(() => {
+    if (!token) return;
+    getPedidos()
+      .then((res) => {
+        const activos = res.data.filter(
+          (p: any) => !['entregado', 'cancelado'].includes(p.estado),
+        ).length;
+        setCount(activos);
+      })
+      .catch(() => {});
+  }, [token]);
+
+  // WebSocket para mantener badge actualizado en tiempo real
+  useAdminSocket(
+    // nuevo-pedido
+    () => increment(),
+    // pedido-actualizado
+    (pedido) => {
+      if (['entregado', 'cancelado'].includes(pedido.estado)) {
+        decrement();
+      }
+    },
+  );
 
   const handleLogout = () => {
     logout();
@@ -43,7 +67,7 @@ export default function AdminLayout() {
   return (
     <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-2xl mx-auto">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 px-4 py-3 safe-top flex items-center justify-between">
+      <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 px-4 pt-6 pb-3 safe-top flex items-center justify-between">
         <div className="flex items-center gap-2">
           {logo_url ? (
             <img
@@ -75,7 +99,12 @@ export default function AdminLayout() {
 
       {/* Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-carbon-800 border-t border-carbon-700 flex safe-bottom z-20">
-        {NAV.map(({ to, icon: Icon, label }) => (
+        {[
+          { to: '/admin/pedidos',   Icon: ShoppingBag, label: 'Pedidos',   badge: count },
+          { to: '/admin/clientes',  Icon: Users,        label: 'Clientes',  badge: 0 },
+          { to: '/admin/productos', Icon: Package,      label: 'Productos', badge: 0 },
+          { to: '/admin/config',    Icon: Settings,     label: 'Config',    badge: 0 },
+        ].map(({ to, Icon, label, badge }) => (
           <NavLink
             key={to}
             to={to}
@@ -88,7 +117,14 @@ export default function AdminLayout() {
               isActive ? { color: 'var(--color-primary)' } : undefined
             }
           >
-            <Icon size={22} />
+            <div className="relative">
+              <Icon size={22} />
+              {badge > 0 && (
+                <span className="absolute -top-1 -right-1 bg-oro-500 text-carbon-900 text-xs font-black w-4 h-4 rounded-full flex items-center justify-center leading-none">
+                  {badge > 9 ? '9+' : badge}
+                </span>
+              )}
+            </div>
             {label}
           </NavLink>
         ))}
