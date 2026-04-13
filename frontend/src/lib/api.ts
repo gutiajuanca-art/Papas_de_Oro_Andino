@@ -1,0 +1,163 @@
+// src/lib/api.ts
+import axios from 'axios';
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 15000,
+});
+
+// Inyectar token JWT y dominio en cada request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('admin_token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  // Detectar tenant automáticamente por el hostname del navegador
+  config.headers['x-tenant-domain'] = window.location.hostname;
+
+  return config;
+});
+
+// Redirigir al login si 401
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      localStorage.removeItem('admin_token');
+      if (window.location.pathname.startsWith('/admin')) {
+        window.location.href = '/admin/login';
+      }
+    }
+    return Promise.reject(err);
+  },
+);
+
+export default api;
+
+// ── Tipos ─────────────────────────────────────────────────────
+export type EstadoPedido =
+  | 'pendiente' | 'aceptado' | 'en_proceso'
+  | 'en_camino' | 'pagado' | 'entregado' | 'cancelado';
+
+export interface Cliente {
+  id: string;
+  nombre: string;
+  direccion: string;
+  telefono?: string;
+  lat?: number;
+  lng?: number;
+  accuracy?: number;
+  margen: number;
+  qr_code: string;
+  activo: boolean;
+  notas?: string;
+  createdAt: string;
+}
+
+export interface Producto {
+  id: string;
+  nombre: string;
+  descripcion?: string;
+  precio_base: number;
+  precio_final: number; // con margen
+  stock: number;
+  imagen_url?: string;
+  categoria?: string;
+  activo: boolean;
+}
+
+export interface PedidoItem {
+  id: string;
+  producto_id: string;
+  cantidad: number;
+  precio_unitario: number;
+  subtotal: number;
+  producto: Producto;
+}
+
+export interface Pedido {
+  id: string;
+  cliente_id: string;
+  estado: EstadoPedido;
+  total: number;
+  tiempo_estimado?: number;
+  notas?: string;
+  notas_admin?: string;
+  createdAt: string;
+  updatedAt: string;
+  cliente?: Cliente;
+  items: PedidoItem[];
+}
+
+// ── Funciones de API ──────────────────────────────────────────
+
+// Auth
+export const loginAdmin = (email: string, password: string) =>
+  api.post<{ access_token: string }>('/auth/login', { email, password });
+
+// Uploads
+export const uploadImagen = async (file: File): Promise<string> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await api.post<{ url: string }>('/uploads/imagen', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data.url;
+};
+
+// Clientes
+export const getClientePublic = (id: string) =>
+  api.get<Cliente>(`/clientes/public/${id}`);
+export const validarDni = (cliente_id: string, dni: string) =>
+  api.post<Cliente>('/clientes/validar-dni', { cliente_id, dni });
+export const getClientes = () => api.get<Cliente[]>('/clientes');
+export const getCliente = (id: string) => api.get<Cliente>(`/clientes/${id}`);
+export const createCliente = (data: Partial<Cliente>) =>
+  api.post<Cliente>('/clientes', data);
+export const updateCliente = (id: string, data: Partial<Cliente>) =>
+  api.patch<Cliente>(`/clientes/${id}`, data);
+export const deleteCliente = (id: string) => api.delete(`/clientes/${id}`);
+export const getQR = (id: string) =>
+  api.get<{ qr_url: string; qr_image: string }>(`/clientes/${id}/qr`);
+
+// Tenant config
+export interface TenantConfig {
+  id: string;
+  nombre: string;
+  dominio: string;
+  logo_url?: string;
+  tema: string;
+  plan: string;
+  activo: boolean;
+}
+export const getTenantMe = () => api.get<TenantConfig>('/tenants/me');
+export const updateTenantMe = (data: Partial<TenantConfig>) =>
+  api.patch<TenantConfig>('/tenants/me', data);
+
+// Productos
+export const getCatalogo = (margen: number) =>
+  api.get<Producto[]>(`/productos/catalogo?margen=${margen}`);
+export const getProductos = () => api.get<Producto[]>('/productos');
+export const createProducto = (data: Partial<Producto>) =>
+  api.post<Producto>('/productos', data);
+export const updateProducto = (id: string, data: Partial<Producto>) =>
+  api.patch<Producto>(`/productos/${id}`, data);
+export const deleteProducto = (id: string) => api.delete(`/productos/${id}`);
+
+// Pedidos
+export const getPedidosCliente = (clienteId: string) =>
+  api.get<{ activo: Pedido | null; historial: Pedido[] }>(
+    `/pedidos/cliente/${clienteId}`,
+  );
+export const createPedido = (data: {
+  cliente_id: string;
+  items: { producto_id: string; cantidad: number }[];
+  notas?: string;
+}) => api.post<Pedido>('/pedidos', data);
+export const getPedidos = (estado?: EstadoPedido) =>
+  api.get<Pedido[]>(`/pedidos${estado ? `?estado=${estado}` : ''}`);
+export const getPedido = (id: string) => api.get<Pedido>(`/pedidos/${id}`);
+export const actualizarEstado = (
+  id: string,
+  estado: EstadoPedido,
+  extras?: { tiempo_estimado?: number; notas_admin?: string },
+) => api.patch<Pedido>(`/pedidos/${id}/estado`, { estado, ...extras });

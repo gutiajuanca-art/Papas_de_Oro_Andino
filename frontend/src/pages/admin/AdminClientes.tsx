@@ -1,0 +1,385 @@
+import { useEffect, useState } from 'react';
+import { Plus, MapPin, QrCode, Navigation, Pencil, Trash2, Loader2, X, Check, Target } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  getClientes, createCliente, updateCliente, deleteCliente,
+  Cliente,
+} from '../../lib/api';
+
+export default function AdminClientes() {
+  const [clientes, setClientes]   = useState<Cliente[]>([]);
+  const [loading, setLoading]     = useState(true);
+  const [modal, setModal]         = useState<'crear' | 'editar' | 'qr' | null>(null);
+  const [selected, setSelected]   = useState<Cliente | null>(null);
+
+  const cargar = async () => {
+    try {
+      const res = await getClientes();
+      setClientes(res.data);
+    } catch { toast.error('Error cargando clientes'); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { cargar(); }, []);
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('¿Desactivar este cliente?')) return;
+    try {
+      await deleteCliente(id);
+      setClientes((prev) => prev.filter((c) => c.id !== id));
+      toast.success('Cliente desactivado');
+    } catch { toast.error('Error al desactivar'); }
+  };
+
+  return (
+    <div className="px-4 pt-4">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-display font-bold text-white text-xl">Clientes</h2>
+        <button
+          onClick={() => { setSelected(null); setModal('crear'); }}
+          className="btn-oro flex items-center gap-1.5 text-sm px-3 py-2"
+        >
+          <Plus size={16} /> Nuevo
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-20"><Loader2 size={24} className="animate-spin text-oro-500" /></div>
+      ) : (
+        <div className="space-y-3 pb-8">
+          {clientes.map((c) => (
+            <div key={c.id} className="card">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-white">{c.nombre}</p>
+                  <p className="text-xs text-carbon-600 flex items-center gap-1 mt-0.5">
+                    <MapPin size={11} /> {c.direccion}
+                  </p>
+                  {c.telefono && (
+                    <p className="text-xs text-carbon-600 mt-0.5">📞 {c.telefono}</p>
+                  )}
+                  <div className="flex items-center gap-3 mt-2">
+                    <span className="badge bg-oro-500/10 text-oro-400">
+                      Margen {Math.round(c.margen * 100)}%
+                    </span>
+                    {c.lat && (
+                      <span className="badge bg-green-500/10 text-green-400">
+                        📍 GPS
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex gap-1.5 flex-shrink-0">
+                  <button
+                    onClick={() => { setSelected(c); setModal('qr'); }}
+                    className="w-9 h-9 bg-carbon-700 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                    title="Ver QR"
+                  >
+                    <QrCode size={16} className="text-oro-400" />
+                  </button>
+                  {c.lat && c.lng && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&origin=-13.457961,-72.150176&destination=${c.lat},${c.lng}&travelmode=driving`}
+                      target="_blank" rel="noopener noreferrer"
+                      className="w-9 h-9 bg-carbon-700 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                      title="Cómo llegar"
+                    >
+                      <Navigation size={16} className="text-blue-400" />
+                    </a>
+                  )}
+                  <button
+                    onClick={() => { setSelected(c); setModal('editar'); }}
+                    className="w-9 h-9 bg-carbon-700 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                  >
+                    <Pencil size={15} className="text-white" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(c.id)}
+                    className="w-9 h-9 bg-red-500/10 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                  >
+                    <Trash2 size={15} className="text-red-400" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Modal Crear/Editar */}
+      {(modal === 'crear' || modal === 'editar') && (
+        <ClienteModal
+          cliente={modal === 'editar' ? selected : null}
+          onClose={() => setModal(null)}
+          onSave={async (data) => {
+            try {
+              if (modal === 'crear') {
+                const res = await createCliente(data);
+                setClientes((prev) => [res.data, ...prev]);
+                toast.success('Cliente creado');
+              } else if (selected) {
+                const res = await updateCliente(selected.id, data);
+                setClientes((prev) => prev.map((c) => c.id === selected.id ? res.data : c));
+                toast.success('Cliente actualizado');
+              }
+              setModal(null);
+            } catch (e: any) {
+              toast.error(e.response?.data?.message || 'Error al guardar');
+            }
+          }}
+        />
+      )}
+
+      {/* Modal QR */}
+      {modal === 'qr' && selected && (
+        <QRModal cliente={selected} onClose={() => setModal(null)} />
+      )}
+    </div>
+  );
+}
+
+// ── Modal formulario cliente ───────────────────────────────────
+function ClienteModal({
+  cliente,
+  onClose,
+  onSave,
+}: {
+  cliente: Cliente | null;
+  onClose: () => void;
+  onSave: (data: Partial<Cliente>) => Promise<void>;
+}) {
+  const [form, setForm] = useState({
+    nombre:   cliente?.nombre    || '',
+    direccion: cliente?.direccion || '',
+    telefono: cliente?.telefono  || '',
+    margen:   cliente?.margen    ?? 0.25,
+    lat:      cliente?.lat       || undefined as number | undefined,
+    lng:      cliente?.lng       || undefined as number | undefined,
+    accuracy: cliente?.accuracy  || undefined as number | undefined,
+    notas:    cliente?.notas     || '',
+    dni:      (cliente as any)?.dni || '',
+  });
+  const [gettingGPS, setGettingGPS] = useState(false);
+  const [saving, setSaving]         = useState(false);
+
+  const f = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
+
+  const getLocation = () => {
+    if (!navigator.geolocation) { toast.error('Geolocalización no disponible'); return; }
+    setGettingGPS(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          lat:      pos.coords.latitude,
+          lng:      pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        }));
+        toast.success(`📍 Ubicación obtenida (±${Math.round(pos.coords.accuracy)}m)`);
+        setGettingGPS(false);
+      },
+      () => { toast.error('No se pudo obtener ubicación'); setGettingGPS(false); },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
+  };
+
+  const handleCoordsManual = (value: string) => {
+    const parts = value.split(',').map((s) => s.trim());
+    if (parts.length === 2) {
+      const lat = parseFloat(parts[0]);
+      const lng = parseFloat(parts[1]);
+      if (!isNaN(lat) && !isNaN(lng)) {
+        setForm((prev) => ({ ...prev, lat, lng, accuracy: 0 }));
+        toast.success('📍 Coordenadas aplicadas');
+      }
+    }
+  };
+
+  const handleSave = async () => {
+    if (!form.nombre || !form.direccion) { toast.error('Nombre y dirección son requeridos'); return; }
+    setSaving(true);
+    await onSave({
+      ...form,
+      margen:   Number(form.margen),
+      lat:      form.lat      != null ? Number(form.lat)      : undefined,
+      lng:      form.lng      != null ? Number(form.lng)      : undefined,
+      accuracy: form.accuracy != null ? Number(form.accuracy) : undefined,
+    });
+    setSaving(false);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-carbon-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-carbon-700 max-h-[90dvh] overflow-y-auto">
+        <div className="sticky top-0 bg-carbon-800 px-5 pt-5 pb-4 border-b border-carbon-700 flex items-center justify-between">
+          <h3 className="font-display font-bold text-white text-lg">
+            {cliente ? 'Editar cliente' : 'Nuevo cliente'}
+          </h3>
+          <button onClick={onClose} className="text-carbon-600"><X size={20} /></button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3">
+          <Field label="Nombre *" value={form.nombre} onChange={f('nombre')} placeholder="Kiosco San Juan" />
+          <Field label="Dirección *" value={form.direccion} onChange={f('direccion')} placeholder="Jr. Los Andes 123" />
+          <Field label="Teléfono" value={form.telefono} onChange={f('telefono')} placeholder="987654321" type="tel" />
+
+          <div>
+            <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
+              Margen de ganancia
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                type="range" min="0" max="1" step="0.05"
+                value={form.margen}
+                onChange={(e) => setForm({ ...form, margen: Number(e.target.value) })}
+                className="flex-1 accent-oro-500"
+              />
+              <span className="text-oro-400 font-bold font-mono w-12 text-right">
+                {Math.round(Number(form.margen) * 100)}%
+              </span>
+            </div>
+          </div>
+
+          {/* Geolocalización */}
+          <div>
+            <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
+              Ubicación GPS
+            </label>
+            <button
+              onClick={getLocation}
+              disabled={gettingGPS}
+              className="w-full flex items-center justify-center gap-2 bg-blue-500/10 border border-blue-500/30 text-blue-400 px-4 py-3 rounded-xl text-sm font-medium active:scale-95 transition-transform disabled:opacity-50"
+            >
+              {gettingGPS ? <Loader2 size={16} className="animate-spin" /> : <Target size={16} />}
+              {gettingGPS ? 'Obteniendo ubicación...' : 'Obtener ubicación actual'}
+            </button>
+
+            <p className="text-xs text-carbon-600 text-center my-2">— o pega desde Google Maps —</p>
+
+            <input
+              type="text"
+              placeholder="-13.465314, -72.144247"
+              className="input text-sm"
+              onChange={(e) => handleCoordsManual(e.target.value)}
+            />
+
+            {form.lat != null && form.lng != null && (
+              <p className="text-xs text-green-400 mt-1.5 flex items-center gap-1">
+                <Check size={12} /> {form.lat.toFixed(6)}, {form.lng?.toFixed(6)}
+                {form.accuracy != null && form.accuracy > 0 && ` (±${Math.round(form.accuracy)}m)`}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
+              DNI del cliente (contraseña de acceso)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={8}
+              value={form.dni}
+              onChange={(e) => setForm({ ...form, dni: e.target.value.slice(0, 8) })}
+              placeholder="12345678"
+              className="input font-mono tracking-widest"
+            />
+          </div>
+
+          <Field label="Notas internas" value={form.notas} onChange={f('notas')} placeholder="Entregar antes del recreo..." />
+        </div>
+
+        <div className="px-5 pb-6 flex gap-3">
+          <button onClick={onClose} className="btn-ghost flex-1">Cancelar</button>
+          <button onClick={handleSave} disabled={saving} className="btn-oro flex-1 flex items-center justify-center gap-2">
+            {saving && <Loader2 size={15} className="animate-spin" />}
+            {saving ? 'Guardando...' : 'Guardar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, type = 'text' }: any) {
+  return (
+    <div>
+      <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">{label}</label>
+      <input type={type} value={value} onChange={onChange} placeholder={placeholder} className="input" />
+    </div>
+  );
+}
+
+// ── Modal QR ──────────────────────────────────────────────────
+function QRModal({ cliente, onClose }: { cliente: Cliente; onClose: () => void }) {
+  const baseUrl = import.meta.env.VITE_BASE_URL || window.location.origin;
+  const qrUrl   = `${baseUrl}/order?client_id=${cliente.id}`;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6">
+      <div className="bg-carbon-800 border border-carbon-700 rounded-2xl p-6 max-w-xs w-full text-center">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-display font-bold text-white">QR — {cliente.nombre}</h3>
+          <button onClick={onClose} className="text-carbon-600"><X size={20} /></button>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl inline-block mb-4">
+          <QRCodeSVG value={qrUrl} size={200} id={`qr-svg-${cliente.id}`} />
+        </div>
+
+        <p className="text-xs font-mono text-carbon-600 break-all mb-4">{qrUrl}</p>
+
+        <div className="flex gap-3">
+          <a
+            href={qrUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost flex-1 text-sm text-center"
+          >
+            Ir a la página
+          </a>
+          <button
+            onClick={() => {
+              const svgHtml = document.getElementById(`qr-svg-${cliente.id}`)?.outerHTML || '';
+              const printWindow = window.open('', '_blank');
+              printWindow?.document.write(`
+                <html>
+                  <head>
+                    <title>QR - ${cliente.nombre}</title>
+                    <style>
+                      body {
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: center;
+                        min-height: 100vh;
+                        margin: 0;
+                        font-family: sans-serif;
+                        background: white;
+                      }
+                      h2 { margin-bottom: 8px; font-size: 20px; }
+                      p { color: #666; font-size: 13px; margin: 4px 0; }
+                      svg { margin: 16px 0; }
+                    </style>
+                  </head>
+                  <body>
+                    <h2>${cliente.nombre}</h2>
+                    <p>${cliente.direccion}</p>
+                    ${svgHtml}
+                    <p style="margin-top:12px; font-size:11px; color:#999">${qrUrl}</p>
+                  </body>
+                </html>
+              `);
+              printWindow?.document.close();
+              printWindow?.print();
+            }}
+            className="btn-oro flex-1 text-sm"
+          >
+            Imprimir QR
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

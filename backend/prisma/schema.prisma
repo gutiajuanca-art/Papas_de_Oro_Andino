@@ -1,0 +1,135 @@
+// =============================================
+// PAPAS DE ORO ANDINO - Prisma Schema
+// =============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── ENUMS ─────────────────────────────────────────────────────
+
+enum EstadoPedido {
+  pendiente
+  aceptado
+  en_proceso
+  en_camino
+  pagado
+  entregado
+  cancelado
+}
+
+// ── MODELOS ───────────────────────────────────────────────────
+
+model Cliente {
+  id        String   @id @default(uuid())
+  tenant_id String?
+  nombre    String
+  direccion String
+  telefono  String?
+  lat       Float?
+  lng       Float?
+  accuracy  Float?
+  margen    Float    @default(0.25)
+  qr_code   String   @unique
+  activo    Boolean  @default(true)
+  dni       String?
+  notas     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt      @map("updated_at")
+
+  tenant    Tenant?  @relation(fields: [tenant_id], references: [id])
+  pedidos   Pedido[]
+
+  @@map("clientes")
+}
+
+model Producto {
+  id          String   @id @default(uuid())
+  tenant_id   String?
+  nombre      String
+  descripcion String?
+  precio_base Float
+  stock       Int      @default(0)
+  imagen_url  String?
+  categoria   String?
+  activo      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt      @map("updated_at")
+
+  tenant       Tenant?      @relation(fields: [tenant_id], references: [id])
+  pedido_items PedidoItem[]
+
+  @@map("productos")
+}
+
+model Pedido {
+  id               String       @id @default(uuid())
+  tenant_id        String?
+  cliente_id       String
+  estado           EstadoPedido @default(pendiente)
+  total            Float
+  tiempo_estimado  Int?
+  notas            String?
+  notas_admin      String?
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt      @map("updated_at")
+
+  cliente  Cliente      @relation(fields: [cliente_id], references: [id])
+  items    PedidoItem[]
+
+  @@index([cliente_id, createdAt(sort: Desc)])
+  @@index([estado])
+  @@index([createdAt(sort: Desc)])
+  @@map("pedidos")
+}
+
+model PedidoItem {
+  id              String  @id @default(uuid())
+  pedido_id       String
+  producto_id     String
+  cantidad        Int
+  precio_unitario Float   // precio ya con margen aplicado
+  subtotal        Float   // cantidad * precio_unitario
+
+  pedido   Pedido   @relation(fields: [pedido_id], references: [id])
+  producto Producto @relation(fields: [producto_id], references: [id])
+
+  @@map("pedido_items")
+}
+
+model Tenant {
+  id        String    @id @default(uuid())
+  nombre    String
+  dominio   String    @unique
+  logo_url  String?
+  tema      String    @default("oro")
+  activo    Boolean   @default(true)
+  plan      String    @default("basic")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  clientes  Cliente[]
+  productos Producto[]
+  usuarios  Usuario[]
+
+  @@map("tenants")
+}
+
+model Usuario {
+  id        String   @id @default(uuid())
+  tenant_id String
+  email     String   @unique
+  password  String
+  nombre    String
+  rol       String   @default("admin")
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant   @relation(fields: [tenant_id], references: [id])
+
+  @@map("usuarios")
+}

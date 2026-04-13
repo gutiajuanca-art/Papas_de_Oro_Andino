@@ -1,0 +1,44 @@
+# Dependencias
+node_modules/
+*/node_modules/
+
+# Variables de entorno (contienen secretos)
+.env
+.env.local
+.env.*.local
+
+# Builds
+dist/
+build/
+.next/
+out/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Cache
+.cache/
+.parcel-cache/
+.vite/
+*.tsbuildinfo
+
+# Prisma: migraciones generadas en dev (opcional, mantener si se quieren versionar)
+# backend/prisma/migrations/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Docker volumes locales
+postgres_data/
+redis_data/
+
+# Scripts de deploy con datos sensibles
+scripts/*.env

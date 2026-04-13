@@ -1,0 +1,321 @@
+import { useEffect, useState, useRef } from 'react';
+import {
+  MapPin, Clock, ChevronDown, ChevronUp,
+  Navigation, RefreshCw, Wifi, WifiOff,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { getPedidos, actualizarEstado, Pedido, EstadoPedido } from '../../lib/api';
+import { ESTADO_CONFIG, SIGUIENTE_ESTADO, formatCurrency, formatDate } from '../../lib/helpers';
+import { useAuthStore } from '../../hooks/useAuthStore';
+
+const ESTADOS_FILTRO: { label: string; value: EstadoPedido | 'activos' }[] = [
+  { label: 'Activos',     value: 'activos'     },
+  { label: 'Pendiente',   value: 'pendiente'   },
+  { label: 'En camino',   value: 'en_camino'   },
+  { label: 'Entregados',  value: 'entregado'   },
+  { label: 'Cancelados',  value: 'cancelado'   },
+];
+
+export default function AdminPedidos() {
+  const [pedidos, setPedidos]       = useState<Pedido[]>([]);
+  const [filtro, setFiltro]         = useState<string>('activos');
+  const [loading, setLoading]       = useState(true);
+  const [connected, setConnected]   = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const token = useAuthStore((s) => s.token);
+  const sseRef = useRef<EventSource | null>(null);
+
+  const cargar = async () => {
+    try {
+      const estado = filtro === 'activos' ? undefined : filtro as EstadoPedido;
+      const res = await getPedidos(estado);
+      let data = res.data;
+      if (filtro === 'activos') {
+        data = data.filter((p) => !['entregado', 'cancelado'].includes(p.estado));
+      }
+      setPedidos(data);
+    } catch {
+      toast.error('Error cargando pedidos');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // SSE para tiempo real
+  useEffect(() => {
+    if (!token) return;
+    const apiUrl = import.meta.env.VITE_API_URL || '/api';
+    // Token en query param porque EventSource no soporta headers custom
+    const url = `${apiUrl}/pedidos/stream?token=${encodeURIComponent(token)}`;
+
+    const es = new EventSource(url);
+
+    es.onopen = () => setConnected(true);
+    es.onerror = () => { setConnected(false); };
+    es.addEventListener('pedidos', (e) => {
+      const data = JSON.parse((e as MessageEvent).data);
+      if (filtro === 'activos') setPedidos(data.pedidos);
+    });
+
+    sseRef.current = es;
+    return () => { es.close(); setConnected(false); };
+  }, [token]);
+
+  // Recargar cuando cambia el filtro
+  useEffect(() => { cargar(); }, [filtro]);
+
+  const cambiarEstado = async (
+    pedidoId: string,
+    nuevoEstado: EstadoPedido,
+    extras?: { tiempo_estimado?: number; notas_admin?: string },
+  ) => {
+    setUpdatingId(pedidoId);
+    try {
+      const res = await actualizarEstado(pedidoId, nuevoEstado, extras);
+      setPedidos((prev) => prev.map((p) => p.id === pedidoId ? res.data : p));
+      toast.success(`Estado → ${ESTADO_CONFIG[nuevoEstado].label}`);
+      // Si se entrega o cancela, quitar de la lista activos
+      if (filtro === 'activos' && ['entregado', 'cancelado'].includes(nuevoEstado)) {
+        setPedidos((prev) => prev.filter((p) => p.id !== pedidoId));
+      }
+    } catch (e: any) {
+      toast.error(e.response?.data?.message || 'Error al actualizar estado');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  return (
+    <div className="px-4 pt-4 pb-2">
+      {/* Header bar */}
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <h2 className="font-display font-bold text-white text-xl">Pedidos</h2>
+          <span className={`flex items-center gap-1 text-xs font-mono px-2 py-0.5 rounded-full ${
+            connected ? 'bg-green-500/10 text-green-400' : 'bg-carbon-700 text-carbon-600'
+          }`}>
+            {connected ? <Wifi size={10} /> : <WifiOff size={10} />}
+            {connected ? 'Live' : 'Offline'}
+          </span>
+        </div>
+        <button
+          onClick={() => { setLoading(true); cargar(); }}
+          className="w-9 h-9 bg-carbon-800 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+        >
+          <RefreshCw size={15} className={`text-oro-400 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+
+      {/* Filtros */}
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-4 scrollbar-hide">
+        {ESTADOS_FILTRO.map((f) => (
+          <button
+            key={f.value}
+            onClick={() => setFiltro(f.value)}
+            className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              filtro === f.value
+                ? 'bg-oro-500 text-carbon-900'
+                : 'bg-carbon-800 text-carbon-600 border border-carbon-700'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Lista */}
+      {loading ? (
+        <div className="flex items-center justify-center py-20">
+          <RefreshCw size={24} className="animate-spin text-oro-500" />
+        </div>
+      ) : pedidos.length === 0 ? (
+        <div className="text-center py-20">
+          <div className="text-4xl mb-3">📭</div>
+          <p className="text-carbon-600">No hay pedidos en esta categoría</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {pedidos.map((p) => (
+            <PedidoAdminCard
+              key={p.id}
+              pedido={p}
+              updating={updatingId === p.id}
+              onCambiarEstado={cambiarEstado}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Tarjeta de pedido para el admin ───────────────────────────
+function PedidoAdminCard({
+  pedido,
+  updating,
+  onCambiarEstado,
+}: {
+  pedido: Pedido;
+  updating: boolean;
+  onCambiarEstado: (id: string, estado: EstadoPedido, extras?: any) => void;
+}) {
+  const [expanded, setExpanded] = useState(pedido.estado === 'pendiente');
+  const [tiempo, setTiempo]     = useState<number>(30);
+  const [nota, setNota]         = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  const cfg = ESTADO_CONFIG[pedido.estado];
+  const siguiente = SIGUIENTE_ESTADO[pedido.estado];
+
+  const FABRICA_LAT = -13.457961;
+  const FABRICA_LNG = -72.150176;
+
+  const mapsUrl = pedido.cliente?.lat && pedido.cliente?.lng
+    ? `https://www.google.com/maps/dir/?api=1&origin=${FABRICA_LAT},${FABRICA_LNG}&destination=${pedido.cliente.lat},${pedido.cliente.lng}&travelmode=driving`
+    : null;
+
+  return (
+    <div className={`rounded-2xl border overflow-hidden ${
+      pedido.estado === 'pendiente'
+        ? 'border-oro-500/50 bg-oro-500/5 animate-pulse-subtle'
+        : 'border-carbon-700 bg-carbon-800'
+    }`}>
+      {/* Header */}
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full px-4 py-3 flex items-start justify-between text-left"
+      >
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`badge ${cfg.bg} ${cfg.color} text-xs`}>
+              {cfg.icon} {cfg.label}
+            </span>
+            <span className="text-xs font-mono text-carbon-600">
+              #{pedido.id.slice(0, 8).toUpperCase()}
+            </span>
+          </div>
+          <p className="text-white font-semibold mt-1.5 truncate">
+            {pedido.cliente?.nombre || 'Cliente'}
+          </p>
+          <p className="text-xs text-carbon-600 truncate flex items-center gap-1 mt-0.5">
+            <MapPin size={11} /> {pedido.cliente?.direccion}
+          </p>
+        </div>
+        <div className="text-right ml-3 flex-shrink-0">
+          <p className="text-oro-400 font-bold font-display">{formatCurrency(pedido.total)}</p>
+          <p className="text-xs text-carbon-600">{formatDate(pedido.createdAt)}</p>
+          {expanded
+            ? <ChevronUp size={14} className="text-carbon-600 ml-auto mt-1" />
+            : <ChevronDown size={14} className="text-carbon-600 ml-auto mt-1" />
+          }
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-carbon-700/50 px-4 pb-4 pt-3 space-y-4">
+          {/* Items */}
+          <div className="space-y-1.5">
+            {pedido.items.map((item) => (
+              <div key={item.id} className="flex justify-between text-sm">
+                <span className="text-carbon-600">{item.cantidad}× {item.producto.nombre}</span>
+                <span className="text-white font-medium">{formatCurrency(item.subtotal)}</span>
+              </div>
+            ))}
+            <div className="border-t border-carbon-700 pt-1.5 flex justify-between font-semibold">
+              <span className="text-carbon-600">Total</span>
+              <span className="text-oro-400">{formatCurrency(pedido.total)}</span>
+            </div>
+          </div>
+
+          {/* Nota del cliente */}
+          {pedido.notas && (
+            <div className="bg-carbon-700 rounded-xl px-3 py-2">
+              <p className="text-xs text-carbon-600 mb-0.5">Nota del cliente:</p>
+              <p className="text-sm text-white">{pedido.notas}</p>
+            </div>
+          )}
+
+          {/* Botón Google Maps */}
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 text-blue-400 px-4 py-2.5 rounded-xl text-sm font-medium active:scale-95 transition-transform"
+            >
+              <Navigation size={16} />
+              Cómo llegar ({pedido.cliente?.nombre})
+            </a>
+          )}
+
+          {/* Tiempo estimado (solo al aceptar) */}
+          {pedido.estado === 'pendiente' && (
+            <div className="flex items-center gap-3">
+              <Clock size={16} className="text-carbon-600 flex-shrink-0" />
+              <div className="flex-1">
+                <label className="text-xs text-carbon-600 block mb-1">Tiempo estimado (min)</label>
+                <input
+                  type="number"
+                  value={tiempo}
+                  onChange={(e) => setTiempo(Number(e.target.value))}
+                  className="input py-2 text-sm w-24"
+                  min={5}
+                  max={120}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Nota admin */}
+          {siguiente && (
+            <div>
+              <label className="text-xs text-carbon-600 block mb-1">Nota para el cliente (opcional)</label>
+              <input
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                className="input py-2 text-sm"
+                placeholder="ej: En 10 min llegamos..."
+              />
+            </div>
+          )}
+
+          {/* Acciones */}
+          <div className="flex gap-2">
+            {/* Siguiente estado */}
+            {siguiente && (
+              <button
+                onClick={() => onCambiarEstado(pedido.id, siguiente, {
+                  tiempo_estimado: pedido.estado === 'pendiente' ? tiempo : undefined,
+                  notas_admin: nota || undefined,
+                })}
+                disabled={updating}
+                className="btn-oro flex-1 flex items-center justify-center gap-2 text-sm"
+              >
+                {updating ? '...' : `${ESTADO_CONFIG[siguiente].icon} ${ESTADO_CONFIG[siguiente].label}`}
+              </button>
+            )}
+
+            {/* Cancelar */}
+            {!['entregado', 'cancelado'].includes(pedido.estado) && (
+              confirmCancel ? (
+                <button
+                  onClick={() => { onCambiarEstado(pedido.id, 'cancelado'); setConfirmCancel(false); }}
+                  className="bg-red-500/20 border border-red-500/40 text-red-400 px-3 py-2 rounded-xl text-sm font-medium"
+                >
+                  ¿Confirmar?
+                </button>
+              ) : (
+                <button
+                  onClick={() => setConfirmCancel(true)}
+                  className="bg-carbon-700 text-carbon-600 px-3 py-2 rounded-xl text-sm"
+                >
+                  Cancelar
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

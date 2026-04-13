@@ -1,0 +1,47 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { loginAdmin } from '../lib/api';
+import { aplicarTema } from '../lib/themes';
+import toast from 'react-hot-toast';
+
+function decodeJwt(token: string): Record<string, any> {
+  try {
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(base64));
+  } catch { return {}; }
+}
+
+interface AuthState {
+  token: string | null;
+  login: (email: string, password: string) => Promise<boolean>;
+  logout: () => void;
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
+      token: null,
+
+      login: async (email, password) => {
+        try {
+          const res = await loginAdmin(email, password);
+          const token = res.data.access_token;
+          localStorage.setItem('admin_token', token);
+          set({ token });
+          const payload = decodeJwt(token);
+          if (payload.tema) aplicarTema(payload.tema);
+          return true;
+        } catch {
+          toast.error('Credenciales incorrectas');
+          return false;
+        }
+      },
+
+      logout: () => {
+        localStorage.removeItem('admin_token');
+        set({ token: null });
+      },
+    }),
+    { name: 'papas-auth' },
+  ),
+);

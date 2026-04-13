@@ -1,0 +1,392 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import {
+  ShoppingCart, Plus, Minus, Trash2, ChevronRight,
+  Package, ClipboardList, Loader2,
+} from 'lucide-react';
+import {
+  getClientePublic, getCatalogo, createPedido, validarDni,
+  Cliente, Producto,
+} from '../../lib/api';
+import { useCartStore } from '../../hooks/useCartStore';
+import { formatCurrency } from '../../lib/helpers';
+
+type View = 'catalogo' | 'carrito';
+
+export default function OrderPage() {
+  const [params] = useSearchParams();
+  const clienteId = params.get('client_id');
+
+  const [cliente, setCliente]       = useState<Cliente | null>(null);
+  const [productos, setProductos]   = useState<Producto[]>([]);
+  const [view, setView]             = useState<View>('catalogo');
+  const [notas, setNotas]           = useState('');
+  const [loading, setLoading]       = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [pedidoOk, setPedidoOk]     = useState(false);
+
+  // ── DNI auth ──────────────────────────────────────────────────
+  const [dniVerificado, setDniVerificado] = useState(false);
+  const [dniInput, setDniInput]           = useState('');
+  const [dniError, setDniError]           = useState('');
+  const [dniLoading, setDniLoading]       = useState(false);
+
+  useEffect(() => {
+    if (clienteId && sessionStorage.getItem(`dni_ok_${clienteId}`)) {
+      setDniVerificado(true);
+    }
+  }, [clienteId]);
+
+  const handleDni = async () => {
+    if (dniInput.length < 7) return;
+    setDniLoading(true);
+    setDniError('');
+    try {
+      const res = await validarDni(clienteId!, dniInput);
+      setCliente(res.data);
+      sessionStorage.setItem(`dni_ok_${clienteId}`, '1');
+      setDniVerificado(true);
+    } catch {
+      setDniError('DNI incorrecto. Intenta de nuevo.');
+    } finally {
+      setDniLoading(false);
+    }
+  };
+
+  const { items, add, remove, update, clear, total, count, setCliente: setCartCliente } = useCartStore();
+
+  useEffect(() => {
+    if (!clienteId || !dniVerificado) return;
+    if (cliente) {
+      // Ya tenemos el cliente desde validarDni, solo cargar catálogo
+      setCartCliente(cliente.id);
+      getCatalogo(cliente.margen)
+        .then((r) => setProductos(r.data))
+        .catch(() => toast.error('No se pudo cargar el catálogo'))
+        .finally(() => setLoading(false));
+      return;
+    }
+    getClientePublic(clienteId)
+      .then(async (cRes) => {
+        const c = cRes.data;
+        setCliente(c);
+        setCartCliente(c.id);
+        const pRes = await getCatalogo(c.margen);
+        setProductos(pRes.data);
+      })
+      .catch(() => toast.error('No se pudo cargar el catálogo'))
+      .finally(() => setLoading(false));
+  }, [clienteId, dniVerificado]);
+
+  const handlePedido = async () => {
+    if (!cliente || items.length === 0) return;
+    setSubmitting(true);
+    try {
+      await createPedido({
+        cliente_id: cliente.id,
+        items: items.map((i) => ({ producto_id: i.producto.id, cantidad: i.cantidad })),
+        notas,
+      });
+      clear();
+      setPedidoOk(true);
+    } catch (e: any) {
+      toast.error(e.response?.data?.message || 'Error al enviar pedido');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!clienteId) return <ErrorScreen msg="QR inválido. Escanea el código correcto." />;
+  if (!dniVerificado) return (
+    <DniScreen
+      dniInput={dniInput}
+      dniError={dniError}
+      dniLoading={dniLoading}
+      onChange={setDniInput}
+      onSubmit={handleDni}
+    />
+  );
+  if (loading)  return <LoadingScreen />;
+  if (!cliente) return <ErrorScreen msg="Cliente no encontrado." />;
+  if (pedidoOk) return <SuccessScreen nombre={cliente.nombre} onBack={() => { setPedidoOk(false); setView('catalogo'); }} />;
+
+  // Agrupar por categoría
+  const categorias = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+
+  return (
+    <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-lg mx-auto">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 px-4 py-3 safe-top">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-xs text-carbon-600 font-mono">Papas de Oro Andino</p>
+            <h1 className="font-display font-bold text-white text-lg leading-tight">{cliente.nombre}</h1>
+          </div>
+          <button
+            onClick={() => setView(view === 'catalogo' ? 'carrito' : 'catalogo')}
+            className="relative bg-carbon-800 p-3 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
+          >
+            {view === 'catalogo' ? <ShoppingCart size={20} className="text-oro-400" /> : <Package size={20} className="text-oro-400" />}
+            {count() > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 bg-oro-500 text-carbon-900 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                {count()}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-2 mt-3">
+          {(['catalogo', 'carrito'] as View[]).map((v) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${
+                view === v
+                  ? 'bg-oro-500 text-carbon-900'
+                  : 'bg-carbon-800 text-carbon-600'
+              }`}
+            >
+              {v === 'catalogo' ? '🛍 Catálogo' : `🛒 Carrito${count() > 0 ? ` (${count()})` : ''}`}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {/* Content */}
+      <main className="flex-1 overflow-y-auto pb-32">
+        {view === 'catalogo' ? (
+          <div className="px-4 pt-4 space-y-6">
+            {categorias.map((cat) => (
+              <section key={cat}>
+                <h2 className="text-xs font-mono text-carbon-600 uppercase tracking-widest mb-3">{cat}</h2>
+                <div className="space-y-2">
+                  {productos
+                    .filter((p) => (p.categoria || 'Otros') === cat)
+                    .map((p) => {
+                      const inCart = items.find((i) => i.producto.id === p.id);
+                      return (
+                        <div key={p.id} className="card flex items-center gap-3">
+                          {p.imagen_url ? (
+                            <img src={p.imagen_url} className="w-12 h-12 rounded-xl object-cover flex-shrink-0" alt={p.nombre} />
+                          ) : (
+                            <div className="w-12 h-12 bg-carbon-700 rounded-xl flex items-center justify-center text-2xl flex-shrink-0">
+                              {p.categoria === 'Papas' ? '🥔' : p.categoria === 'Chifles' ? '🌿' : '🍟'}
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-white text-sm leading-tight">{p.nombre}</p>
+                            {p.descripcion && <p className="text-xs text-carbon-600 mt-0.5">{p.descripcion}</p>}
+                            <p className="text-oro-400 font-bold mt-1">{formatCurrency(p.precio_final)}</p>
+                          </div>
+                          {inCart ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => update(p.id, inCart.cantidad - 1)}
+                                className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center active:scale-90 transition-transform"
+                              >
+                                <Minus size={14} className="text-white" />
+                              </button>
+                              <input
+                                type="number"
+                                min="1"
+                                value={inCart.cantidad}
+                                onChange={(e) => {
+                                  const val = parseInt(e.target.value);
+                                  if (!isNaN(val) && val > 0) update(p.id, val);
+                                }}
+                                className="w-14 text-center text-white font-bold bg-carbon-700 rounded-lg border border-carbon-600 focus:border-oro-500 focus:outline-none py-1 text-sm"
+                                onClick={(e) => (e.target as HTMLInputElement).select()}
+                              />
+                              <button
+                                onClick={() => add(p)}
+                                className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center active:scale-90 transition-transform"
+                              >
+                                <Plus size={14} className="text-carbon-900" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => add(p)}
+                              className="w-9 h-9 bg-oro-500/20 border border-oro-500/40 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                            >
+                              <Plus size={18} className="text-oro-400" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          /* CARRITO */
+          <div className="px-4 pt-4 space-y-3">
+            {items.length === 0 ? (
+              <div className="text-center py-16">
+                <div className="text-5xl mb-4">🛒</div>
+                <p className="text-carbon-600">Tu carrito está vacío</p>
+                <button onClick={() => setView('catalogo')} className="btn-ghost mt-4 text-sm">
+                  Ver catálogo
+                </button>
+              </div>
+            ) : (
+              <>
+                {items.map((item) => (
+                  <div key={item.producto.id} className="card flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-white text-sm">{item.producto.nombre}</p>
+                      <p className="text-oro-400 text-sm mt-0.5">
+                        {formatCurrency(item.producto.precio_final)} × {item.cantidad} = {formatCurrency(item.producto.precio_final * item.cantidad)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => update(item.producto.id, item.cantidad - 1)} className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center">
+                        <Minus size={14} className="text-white" />
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.cantidad}
+                        onChange={(e) => {
+                          const val = parseInt(e.target.value);
+                          if (!isNaN(val) && val > 0) update(item.producto.id, val);
+                        }}
+                        className="w-14 text-center text-white font-bold bg-carbon-700 rounded-lg border border-carbon-600 focus:border-oro-500 focus:outline-none py-1 text-sm"
+                        onClick={(e) => (e.target as HTMLInputElement).select()}
+                      />
+                      <button onClick={() => add(item.producto)} className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center">
+                        <Plus size={14} className="text-carbon-900" />
+                      </button>
+                      <button onClick={() => remove(item.producto.id)} className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center ml-1">
+                        <Trash2 size={14} className="text-red-400" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                <textarea
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  placeholder="Notas para tu pedido (opcional)..."
+                  className="input resize-none h-20 mt-2"
+                />
+              </>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Footer fijo con total y botón */}
+      {view === 'carrito' && items.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-carbon-800 border-t border-carbon-700 px-4 pt-4 pb-6 safe-bottom">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-carbon-600 font-medium">Total</span>
+            <span className="text-2xl font-display font-bold text-oro-400">{formatCurrency(total())}</span>
+          </div>
+          <button
+            onClick={handlePedido}
+            disabled={submitting}
+            className="btn-oro w-full flex items-center justify-center gap-2 text-base"
+          >
+            {submitting ? <Loader2 size={18} className="animate-spin" /> : <ChevronRight size={18} />}
+            {submitting ? 'Enviando pedido...' : 'Confirmar pedido'}
+          </button>
+        </div>
+      )}
+
+      {/* FAB para ver mis pedidos */}
+      <a
+        href={`/mis-pedidos?client_id=${clienteId}`}
+        className="fixed bottom-24 right-4 bg-carbon-800 border border-carbon-700 p-3 rounded-2xl shadow-xl flex items-center gap-2 text-sm text-white active:scale-95 transition-transform"
+      >
+        <ClipboardList size={18} className="text-oro-400" />
+        <span className="font-medium">Mis pedidos</span>
+      </a>
+    </div>
+  );
+}
+
+function DniScreen({
+  dniInput, dniError, dniLoading, onChange, onSubmit,
+}: {
+  dniInput: string;
+  dniError: string;
+  dniLoading: boolean;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="min-h-dvh bg-carbon-900 flex items-center justify-center px-6">
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-10">
+          <div className="text-6xl mb-4">🥔</div>
+          <h1 className="font-display text-2xl font-bold text-white">Papas de Oro Andino</h1>
+          <p className="text-carbon-600 mt-2 text-sm">Ingresa tu DNI para continuar</p>
+        </div>
+
+        <div className="card space-y-4">
+          <input
+            type="number"
+            inputMode="numeric"
+            maxLength={8}
+            value={dniInput}
+            onChange={(e) => onChange(e.target.value.slice(0, 8))}
+            onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
+            placeholder="12345678"
+            className="input text-center text-2xl font-mono tracking-widest"
+            autoFocus
+          />
+          {dniError && (
+            <p className="text-red-400 text-sm text-center">{dniError}</p>
+          )}
+          <button
+            onClick={onSubmit}
+            disabled={dniLoading || dniInput.length < 7}
+            className="btn-oro w-full flex items-center justify-center gap-2"
+          >
+            {dniLoading && <Loader2 size={16} className="animate-spin" />}
+            {dniLoading ? 'Verificando...' : 'Entrar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoadingScreen() {
+  return (
+    <div className="min-h-dvh bg-carbon-900 flex items-center justify-center">
+      <div className="text-center">
+        <div className="text-5xl mb-4 animate-bounce">🥔</div>
+        <p className="text-carbon-600 font-mono text-sm">Cargando catálogo...</p>
+      </div>
+    </div>
+  );
+}
+
+function ErrorScreen({ msg }: { msg: string }) {
+  return (
+    <div className="min-h-dvh bg-carbon-900 flex items-center justify-center px-6">
+      <div className="text-center">
+        <div className="text-5xl mb-4">⚠️</div>
+        <p className="text-white font-semibold">{msg}</p>
+      </div>
+    </div>
+  );
+}
+
+function SuccessScreen({ nombre, onBack }: { nombre: string; onBack: () => void }) {
+  return (
+    <div className="min-h-dvh bg-carbon-900 flex items-center justify-center px-6">
+      <div className="text-center">
+        <div className="text-6xl mb-6 animate-bounce">🎉</div>
+        <h2 className="font-display text-2xl font-bold text-white mb-2">¡Pedido enviado!</h2>
+        <p className="text-carbon-600 mb-8">Pronto recibirás tu pedido, <span className="text-oro-400">{nombre}</span>.</p>
+        <button onClick={onBack} className="btn-oro">Ver catálogo</button>
+      </div>
+    </div>
+  );
+}

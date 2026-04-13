@@ -1,0 +1,233 @@
+// ── pedidos.service.ts ────────────────────────────────────────
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import {
+  IsString, IsArray, IsNumber, IsOptional,
+  ValidateNested, IsInt, Min,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { PrismaService } from '../../prisma/prisma.service';
+import { EstadoPedido } from '@prisma/client';
+
+export class ItemCarrito {
+  @IsString()
+  producto_id: string;
+
+  @IsInt()
+  @Min(1)
+  cantidad: number;
+}
+
+export class CreatePedidoDto {
+  @IsString()
+  cliente_id: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ItemCarrito)
+  items: ItemCarrito[];
+
+  @IsOptional()
+  @IsString()
+  notas?: string;
+}
+
+export class UpdateEstadoDto {
+  @IsString()
+  estado: EstadoPedido;
+
+  @IsOptional()
+  @IsNumber()
+  tiempo_estimado?: number;
+
+  @IsOptional()
+  @IsString()
+  notas_admin?: string;
+}
+
+const TRANSICIONES_VALIDAS: Record<EstadoPedido, EstadoPedido[]> = {
+  pendiente:   ['aceptado', 'cancelado'],
+  aceptado:    ['en_proceso', 'cancelado'],
+  en_proceso:  ['en_camino', 'cancelado'],
+  en_camino:   ['pagado'],
+  pagado:      ['entregado'],
+  entregado:   [],
+  cancelado:   [],
+};
+
+@Injectable()
+export class PedidosService {
+  constructor(private prisma: PrismaService) {}
+
+  // ── Pedidos del cliente (últimos 5 + activo) ───────────────
+  async findByCliente(clienteId: string) {
+    const [activo, historial] = await Promise.all([
+      this.prisma.pedido.findFirst({
+        where: {
+          cliente_id: clienteId,
+          estado: { notIn: ['entregado', 'cancelado'] },
+        },
+        include: { items: { include: { producto: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.pedido.findMany({
+        where: {
+          cliente_id: clienteId,
+          estado: { in: ['entregado', 'cancelado'] },
+        },
+        take: 5,
+        orderBy: { createdAt: 'desc' },
+        include: { items: { include: { producto: true } } },
+      }),
+    ]);
+
+    return { activo, historial };
+  }
+
+  // ── Todos los pedidos (admin) ──────────────────────────────
+  async findAll(tenantId: string, estado?: EstadoPedido) {
+    return this.prisma.pedido.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(estado ? { estado } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        cliente: {
+          select: {
+            id: true, nombre: true, direccion: true,
+            lat: true, lng: true, telefono: true,
+          },
+        },
+        items: { include: { producto: true } },
+      },
+    });
+  }
+
+  async findOne(id: string) {
+    const pedido = await this.prisma.pedido.findUnique({
+      where: { id },
+      include: {
+        cliente: true,
+        items: { include: { producto: true } },
+      },
+    });
+    if (!pedido) throw new NotFoundException(`Pedido ${id} no encontrado`);
+    return pedido;
+  }
+
+  // ── Crear pedido ───────────────────────────────────────────
+  async create(dto: CreatePedidoDto) {
+    const cliente = await this.prisma.cliente.findUnique({
+      where: { id: dto.cliente_id, activo: true },
+    });
+    if (!cliente) throw new NotFoundException('Cliente no encontrado');
+
+    const productoIds = dto.items.map((i) => i.producto_id);
+    const productos = await this.prisma.producto.findMany({
+      where: { id: { in: productoIds }, activo: true },
+    });
+
+    if (productos.length !== dto.items.length) {
+      throw new BadRequestException('Uno o más productos no están disponibles');
+    }
+
+    let total = 0;
+    const itemsData = dto.items.map((item) => {
+      const producto = productos.find((p) => p.id === item.producto_id)!;
+
+      if (producto.stock < item.cantidad) {
+        throw new BadRequestException(
+          `Stock insuficiente para ${producto.nombre}: disponible ${producto.stock}`,
+        );
+      }
+
+      const precio_unitario =
+        Math.round(producto.precio_base * (1 + cliente.margen) * 100) / 100;
+      const subtotal = Math.round(precio_unitario * item.cantidad * 100) / 100;
+      total += subtotal;
+
+      return {
+        producto_id: item.producto_id,
+        cantidad: item.cantidad,
+        precio_unitario,
+        subtotal,
+      };
+    });
+
+    total = Math.round(total * 100) / 100;
+
+    const pedido = await this.prisma.$transaction(async (tx) => {
+      const nuevoPedido = await tx.pedido.create({
+        data: {
+          cliente_id: dto.cliente_id,
+          tenant_id:  cliente.tenant_id,
+          total,
+          notas: dto.notas,
+          items: { create: itemsData },
+        },
+        include: {
+          cliente: true,
+          items: { include: { producto: true } },
+        },
+      });
+
+      for (const item of dto.items) {
+        await tx.producto.update({
+          where: { id: item.producto_id },
+          data: { stock: { decrement: item.cantidad } },
+        });
+      }
+
+      return nuevoPedido;
+    });
+
+    return pedido;
+  }
+
+  // ── Cambiar estado (admin) ─────────────────────────────────
+  async actualizarEstado(id: string, dto: UpdateEstadoDto) {
+    const pedido = await this.findOne(id);
+
+    const transicionesPermitidas = TRANSICIONES_VALIDAS[pedido.estado];
+    if (!transicionesPermitidas.includes(dto.estado)) {
+      throw new BadRequestException(
+        `No se puede pasar de "${pedido.estado}" a "${dto.estado}". ` +
+        `Transiciones permitidas: ${transicionesPermitidas.join(', ') || 'ninguna'}`,
+      );
+    }
+
+    return this.prisma.pedido.update({
+      where: { id },
+      data: {
+        estado: dto.estado,
+        tiempo_estimado: dto.tiempo_estimado,
+        notas_admin: dto.notas_admin,
+      },
+      include: {
+        cliente: true,
+        items: { include: { producto: true } },
+      },
+    });
+  }
+
+  // ── SSE: pedidos en tiempo real ────────────────────────────
+  async getPedidosPendientes(tenantId: string) {
+    return this.prisma.pedido.findMany({
+      where: {
+        tenant_id: tenantId,
+        estado: { notIn: ['entregado', 'cancelado'] },
+      },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        cliente: {
+          select: { id: true, nombre: true, direccion: true, lat: true, lng: true },
+        },
+        items: { include: { producto: true } },
+      },
+    });
+  }
+}

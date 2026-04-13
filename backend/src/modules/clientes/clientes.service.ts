@@ -1,0 +1,202 @@
+// ── clientes.service.ts ───────────────────────────────────────
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { IsString, IsOptional, IsNumber, IsBoolean, Min, Max } from 'class-validator';
+import { PrismaService } from '../../prisma/prisma.service';
+import * as QRCode from 'qrcode';
+
+export class CreateClienteDto {
+  @IsString()
+  nombre: string;
+
+  @IsString()
+  direccion: string;
+
+  @IsOptional()
+  @IsString()
+  telefono?: string;
+
+  @IsOptional()
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  lng?: number;
+
+  @IsOptional()
+  @IsNumber()
+  accuracy?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(2)
+  margen?: number;
+
+  @IsOptional()
+  @IsString()
+  notas?: string;
+
+  @IsOptional()
+  @IsString()
+  dni?: string;
+}
+
+export class UpdateClienteDto {
+  @IsOptional()
+  @IsString()
+  nombre?: string;
+
+  @IsOptional()
+  @IsString()
+  direccion?: string;
+
+  @IsOptional()
+  @IsString()
+  telefono?: string;
+
+  @IsOptional()
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  lng?: number;
+
+  @IsOptional()
+  @IsNumber()
+  accuracy?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(2)
+  margen?: number;
+
+  @IsOptional()
+  @IsString()
+  notas?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
+
+  @IsOptional()
+  @IsString()
+  dni?: string;
+}
+
+@Injectable()
+export class ClientesService {
+  constructor(private prisma: PrismaService) {}
+
+  async findAll(tenantId: string) {
+    return this.prisma.cliente.findMany({
+      where: { activo: true, tenant_id: tenantId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: { select: { pedidos: true } },
+      },
+    });
+  }
+
+  async findOne(id: string) {
+    const cliente = await this.prisma.cliente.findUnique({
+      where: { id },
+      include: {
+        pedidos: {
+          take: 5,
+          orderBy: { createdAt: 'desc' },
+          include: { items: { include: { producto: true } } },
+        },
+      },
+    });
+
+    if (!cliente) throw new NotFoundException(`Cliente ${id} no encontrado`);
+    return cliente;
+  }
+
+  // Acceso público por client_id (para QR)
+  async findByIdPublic(id: string) {
+    const cliente = await this.prisma.cliente.findUnique({
+      where: { id, activo: true },
+      select: {
+        id: true,
+        nombre: true,
+        direccion: true,
+        margen: true,
+        qr_code: true,
+        tenant_id: true,
+      },
+    });
+
+    if (!cliente) throw new NotFoundException('Cliente no encontrado');
+    return cliente;
+  }
+
+  async create(dto: CreateClienteDto, tenantId: string) {
+    const baseUrl = process.env.BASE_URL || 'http://localhost';
+
+    const cliente = await this.prisma.cliente.create({
+      data: {
+        ...dto,
+        tenant_id: tenantId,
+        margen: dto.margen ?? 0.25,
+        qr_code: 'pending',
+      },
+    });
+
+    const qrUrl = `${baseUrl}/order?client_id=${cliente.id}`;
+
+    return this.prisma.cliente.update({
+      where: { id: cliente.id },
+      data: { qr_code: qrUrl },
+    });
+  }
+
+  async update(id: string, dto: UpdateClienteDto) {
+    await this.findOne(id);
+    return this.prisma.cliente.update({
+      where: { id },
+      data: dto,
+    });
+  }
+
+  async remove(id: string) {
+    await this.findOne(id);
+    return this.prisma.cliente.update({
+      where: { id },
+      data: { activo: false },
+    });
+  }
+
+  async generarQR(id: string): Promise<{ qr_url: string; qr_image: string }> {
+    const cliente = await this.findOne(id);
+    const qrImage = await QRCode.toDataURL(cliente.qr_code, {
+      width: 300,
+      margin: 2,
+      color: { dark: '#1a1a1a', light: '#ffffff' },
+    });
+
+    return { qr_url: cliente.qr_code, qr_image: qrImage };
+  }
+
+  async validarDni(clienteId: string, dni: string) {
+    const cliente = await this.prisma.cliente.findFirst({
+      where: { id: clienteId, activo: true },
+    });
+    if (!cliente) throw new NotFoundException('Cliente no encontrado');
+    if (cliente.dni !== dni) throw new UnauthorizedException('DNI incorrecto');
+    return {
+      id:        cliente.id,
+      nombre:    cliente.nombre,
+      direccion: cliente.direccion,
+      margen:    cliente.margen,
+      qr_code:   cliente.qr_code,
+    };
+  }
+
+  calcularPrecio(precioBase: number, margen: number): number {
+    return Math.round(precioBase * (1 + margen) * 100) / 100;
+  }
+}
