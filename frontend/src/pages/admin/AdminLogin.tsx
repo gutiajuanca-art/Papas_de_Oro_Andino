@@ -16,6 +16,7 @@ export default function AdminLogin() {
     if (!email || !password) return;
     setLoading(true);
     setError('');
+    console.log('[submit] email:', email, 'password length:', password.length, 'password:', password);
     const ok = await login(email, password);
     if (ok) {
       navigate('/admin', { replace: true });
