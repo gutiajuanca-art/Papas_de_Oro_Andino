@@ -26,6 +26,7 @@ async function bootstrap() {
   // CORS (Cloudflare + desarrollo local)
   app.enableCors({
     origin: [
+      'https://papas.rodosys.com',
       'https://papasdeoroandino.rodosys.com',
       'http://localhost',
       'http://localhost:5173',

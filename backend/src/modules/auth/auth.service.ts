@@ -22,12 +22,21 @@ export class AuthService {
   ) {}
 
   async login(email: string, password: string, dominio: string): Promise<{ access_token: string }> {
-    // En desarrollo local, si el dominio es 'localhost' o viene vacío,
-    // usar el primer tenant activo disponible
+    // Buscar tenant por dominio exacto; si no existe, usar el primer tenant activo.
+    // Esto permite que dominios como papas.rodosys.com encuentren el tenant
+    // aunque esté registrado con un dominio interno (ej. 'papasdeoro').
     let dominioFinal = dominio;
     if (!dominio || dominio === 'localhost' || dominio === '127.0.0.1') {
       const primer = await this.prisma.tenant.findFirst({ where: { activo: true } });
       dominioFinal = primer?.dominio || 'localhost';
+    } else {
+      const tenantExacto = await this.prisma.tenant.findFirst({
+        where: { dominio, activo: true },
+      });
+      if (!tenantExacto) {
+        const primer = await this.prisma.tenant.findFirst({ where: { activo: true } });
+        dominioFinal = primer?.dominio || dominio;
+      }
     }
 
     // Buscar usuario por email dentro del tenant del dominio
