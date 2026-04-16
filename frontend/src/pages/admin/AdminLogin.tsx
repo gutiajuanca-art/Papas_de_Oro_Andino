@@ -17,7 +17,9 @@ export default function AdminLogin() {
     setLoading(true);
     setError('');
     const ok = await login(email, password);
+    console.log('[handleSubmit] login retornó:', ok);
     if (ok) {
+      console.log('[handleSubmit] navegando a /admin...');
       navigate('/admin', { replace: true });
     } else {
       setError('Email o contraseña incorrectos');
