@@ -8,14 +8,20 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [show,     setShow]     = useState(false);
   const [loading,  setLoading]  = useState(false);
+  const [error,    setError]    = useState('');
   const login    = useAuthStore((s) => s.login);
   const navigate = useNavigate();
 
   const handleSubmit = async () => {
     if (!email || !password) return;
     setLoading(true);
+    setError('');
     const ok = await login(email, password);
-    if (ok) navigate('/admin/pedidos');
+    if (ok) {
+      navigate('/admin', { replace: true });
+    } else {
+      setError('Email o contraseña incorrectos');
+    }
     setLoading(false);
   };
 
@@ -67,6 +73,10 @@ export default function AdminLogin() {
               </button>
             </div>
           </div>
+
+          {error && (
+            <p className="text-red-400 text-sm font-mono text-center">{error}</p>
+          )}
 
           <button
             onClick={handleSubmit}

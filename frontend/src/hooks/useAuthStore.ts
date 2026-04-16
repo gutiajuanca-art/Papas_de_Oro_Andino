@@ -31,8 +31,15 @@ export const useAuthStore = create<AuthState>()(
           const payload = decodeJwt(token);
           if (payload.tema) aplicarTema(payload.tema);
           return true;
-        } catch {
-          toast.error('Credenciales incorrectas');
+        } catch (err: any) {
+          const status = err?.response?.status;
+          if (!status) {
+            toast.error('No se pudo conectar con el servidor');
+          } else if (status === 401) {
+            toast.error('Email o contraseña incorrectos');
+          } else {
+            toast.error(`Error al iniciar sesión (${status})`);
+          }
           return false;
         }
       },
