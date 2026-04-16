@@ -27,7 +27,14 @@ function decodeJwt(token: string): Record<string, any> {
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((s) => s.token);
+  const token        = useAuthStore((s) => s.token);
+  const hasHydrated  = useAuthStore((s) => s.hasHydrated);
+
+  // Espera a que Zustand rehidrate desde localStorage antes de decidir.
+  // Sin esto, en hardware lento (ej. Raspberry Pi) puede ver token=null
+  // y redirigir al login justo cuando navigate('/admin') acaba de llamarse.
+  if (!hasHydrated) return null;
+
   if (!token) return <Navigate to="/admin/login" replace />;
   return <>{children}</>;
 }
