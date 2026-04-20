@@ -114,11 +114,27 @@ model Tenant {
   plan      String    @default("basic")
   createdAt DateTime  @default(now()) @map("created_at")
 
-  clientes  Cliente[]
-  productos Producto[]
-  usuarios  Usuario[]
+  clientes   Cliente[]
+  productos  Producto[]
+  usuarios   Usuario[]
+  categorias Categoria[]
 
   @@map("tenants")
+}
+
+model Categoria {
+  id          String   @id @default(uuid())
+  tenant_id   String?
+  nombre      String
+  descripcion String?
+  activa      Boolean  @default(true)
+  orden       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt      @map("updated_at")
+
+  tenant Tenant? @relation(fields: [tenant_id], references: [id])
+
+  @@map("categorias")
 }
 
 model Usuario {

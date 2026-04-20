@@ -136,6 +136,22 @@ export const getTenantMe = () => api.get<TenantConfig>('/tenants/me');
 export const updateTenantMe = (data: Partial<TenantConfig>) =>
   api.patch<TenantConfig>('/tenants/me', data);
 
+// Categorías
+export interface Categoria {
+  id: string;
+  nombre: string;
+  descripcion?: string;
+  activa: boolean;
+  orden: number;
+}
+export const getCategorias = () => api.get<Categoria[]>('/categorias');
+export const getCategoriasPublic = () => api.get<Categoria[]>('/categorias/public');
+export const createCategoria = (data: Partial<Categoria>) =>
+  api.post<Categoria>('/categorias', data);
+export const updateCategoria = (id: string, data: Partial<Categoria>) =>
+  api.patch<Categoria>(`/categorias/${id}`, data);
+export const deleteCategoria = (id: string) => api.delete(`/categorias/${id}`);
+
 // Productos
 export const getCatalogo = (margen: number) =>
   api.get<Producto[]>(`/productos/catalogo?margen=${margen}`);

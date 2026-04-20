@@ -98,10 +98,8 @@ export class ProductosService {
 
     return productos.map((p) => ({
       ...p,
-      precio_final: Math.round(p.precio_base * (1 + margen) * 100) / 100,
-      precio_mayorista_final: p.precio_mayorista_base
-        ? Math.round(p.precio_mayorista_base * (1 + margen) * 100) / 100
-        : null,
+      precio_final: p.precio_base,
+      precio_mayorista_final: p.precio_mayorista_base ?? null,
     }));
   }
 

@@ -15,7 +15,8 @@ import AdminPedidos   from './pages/admin/AdminPedidos';
 import AdminClientes  from './pages/admin/AdminClientes';
 import AdminProductos from './pages/admin/AdminProductos';
 import AdminLayout    from './pages/admin/AdminLayout';
-import AdminConfig    from './pages/admin/AdminConfig';
+import AdminConfig     from './pages/admin/AdminConfig';
+import AdminCategorias from './pages/admin/AdminCategorias';
 
 function decodeJwt(token: string): Record<string, any> {
   try {
@@ -78,8 +79,9 @@ export default function App() {
           <Route index          element={<Navigate to="/admin/pedidos" replace />} />
           <Route path="pedidos"   element={<AdminPedidos />} />
           <Route path="clientes"  element={<AdminClientes />} />
-          <Route path="productos" element={<AdminProductos />} />
-          <Route path="config"    element={<AdminConfig />} />
+          <Route path="productos"   element={<AdminProductos />} />
+          <Route path="categorias" element={<AdminCategorias />} />
+          <Route path="config"     element={<AdminConfig />} />
         </Route>
 
         {/* Fallback */}

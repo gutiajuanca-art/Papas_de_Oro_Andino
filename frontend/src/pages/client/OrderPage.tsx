@@ -6,8 +6,8 @@ import {
   Package, ClipboardList, Loader2,
 } from 'lucide-react';
 import {
-  getClientePublic, getCatalogo, createPedido, validarDni,
-  Cliente, Producto,
+  getClientePublic, getCatalogo, createPedido, validarDni, getCategoriasPublic,
+  Cliente, Producto, Categoria,
 } from '../../lib/api';
 import { useCartStore, getItemPrecio, CartItem } from '../../hooks/useCartStore';
 import { formatCurrency } from '../../lib/helpers';
@@ -23,9 +23,11 @@ export default function OrderPage() {
   const [params] = useSearchParams();
   const clienteId = params.get('client_id');
 
-  const [cliente, setCliente]       = useState<Cliente | null>(null);
-  const [productos, setProductos]   = useState<Producto[]>([]);
-  const [view, setView]             = useState<View>('catalogo');
+  const [cliente, setCliente]           = useState<Cliente | null>(null);
+  const [productos, setProductos]       = useState<Producto[]>([]);
+  const [categorias, setCategorias]     = useState<Categoria[]>([]);
+  const [categoriaActiva, setCategoriaActiva] = useState<string>('');
+  const [view, setView]                 = useState<View>('catalogo');
   const [notas, setNotas]           = useState('');
   const [loading, setLoading]       = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -87,9 +89,13 @@ export default function OrderPage() {
         }
         clienteRef.current = c;
         setCartCliente(c.id);
-        const pRes = await getCatalogo(c.margen);
+        const [pRes, catsRes] = await Promise.all([
+          getCatalogo(c.margen),
+          getCategoriasPublic(),
+        ]);
         setProductos(pRes.data);
         syncProductos(pRes.data);
+        setCategorias(catsRes.data);
       } catch {
         toast.error('No se pudo cargar el catálogo');
       } finally {
@@ -157,8 +163,19 @@ export default function OrderPage() {
     />
   );
 
-  // Agrupar por categoría
-  const categorias = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+  // Categorías con productos activos en el catálogo
+  const catsEnCatalogo = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+  // Usar categorías oficiales si existen, fallback a derivadas del catálogo
+  const chipsCategoria = categorias.length > 0
+    ? categorias.filter((c) => catsEnCatalogo.includes(c.nombre))
+    : catsEnCatalogo.map((n) => ({ id: n, nombre: n } as Categoria));
+
+  const productosFiltrados = categoriaActiva
+    ? productos.filter((p) => (p.categoria || 'Otros') === categoriaActiva)
+    : productos;
+  const gruposCats = categoriaActiva
+    ? [categoriaActiva]
+    : catsEnCatalogo;
 
   // Calcular ahorro total mayorista en el carrito
   const ahorroTotal = items.reduce((acc, item) => {
@@ -217,11 +234,35 @@ export default function OrderPage() {
       <main className="flex-1 overflow-y-auto pb-32">
         {view === 'catalogo' ? (
           <div className="px-4 pt-4 space-y-6">
-            {categorias.map((cat) => (
+            {/* Chips de categoría */}
+            {chipsCategoria.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
+                <button
+                  onClick={() => setCategoriaActiva('')}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0 ${
+                    !categoriaActiva ? 'bg-oro-500 text-carbon-900' : 'bg-carbon-700 text-carbon-500'
+                  }`}
+                >
+                  Todos
+                </button>
+                {chipsCategoria.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setCategoriaActiva(categoriaActiva === c.nombre ? '' : c.nombre)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0 ${
+                      categoriaActiva === c.nombre ? 'bg-oro-500 text-carbon-900' : 'bg-carbon-700 text-carbon-500'
+                    }`}
+                  >
+                    {c.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
+            {gruposCats.map((cat) => (
               <section key={cat}>
                 <h2 className="text-xs font-mono text-carbon-600 uppercase tracking-widest mb-3">{cat}</h2>
                 <div className="space-y-2">
-                  {productos
+                  {productosFiltrados
                     .filter((p) => (p.categoria || 'Otros') === cat)
                     .map((p) => {
                       const inCart = items.find((i) => i.producto.id === p.id);

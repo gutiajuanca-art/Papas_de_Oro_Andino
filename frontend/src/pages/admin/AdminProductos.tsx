@@ -3,19 +3,23 @@ import { Plus, Pencil, Trash2, Loader2, X, Package, Upload } from 'lucide-react'
 import toast from 'react-hot-toast';
 import {
   getProductos, createProducto, updateProducto, deleteProducto, uploadImagen, Producto,
+  getCategorias, Categoria,
 } from '../../lib/api';
 import { formatCurrency } from '../../lib/helpers';
 
 export default function AdminProductos() {
-  const [productos, setProductos] = useState<Producto[]>([]);
-  const [loading, setLoading]     = useState(true);
-  const [modal, setModal]         = useState<'crear' | 'editar' | null>(null);
-  const [selected, setSelected]   = useState<Producto | null>(null);
+  const [productos, setProductos]   = useState<Producto[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [filtroCategoria, setFiltroCategoria] = useState<string>('');
+  const [loading, setLoading]       = useState(true);
+  const [modal, setModal]           = useState<'crear' | 'editar' | null>(null);
+  const [selected, setSelected]     = useState<Producto | null>(null);
 
   const cargar = async () => {
     try {
-      const res = await getProductos();
-      setProductos(res.data);
+      const [pRes, cRes] = await Promise.all([getProductos(), getCategorias()]);
+      setProductos(pRes.data);
+      setCategorias(cRes.data);
     } catch { toast.error('Error cargando productos'); }
     finally { setLoading(false); }
   };
@@ -31,8 +35,12 @@ export default function AdminProductos() {
     } catch { toast.error('Error al desactivar'); }
   };
 
-  // Agrupar por categoría
-  const categorias = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+  // Agrupar por categoría (solo las que tienen productos visibles)
+  const cats = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+  const productosFiltrados = filtroCategoria
+    ? productos.filter((p) => (p.categoria || 'Otros') === filtroCategoria)
+    : productos;
+  const gruposCategorias = filtroCategoria ? [filtroCategoria] : cats;
 
   return (
     <div className="px-4 pt-4">
@@ -46,17 +54,42 @@ export default function AdminProductos() {
         </button>
       </div>
 
+      {/* Filtro por categoría */}
+      {cats.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto pb-2 mb-4 scrollbar-hide">
+          <button
+            onClick={() => setFiltroCategoria('')}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0 ${
+              !filtroCategoria ? 'bg-oro-500 text-carbon-900' : 'bg-carbon-700 text-carbon-400'
+            }`}
+          >
+            Todos
+          </button>
+          {cats.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setFiltroCategoria(cat === filtroCategoria ? '' : cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0 ${
+                filtroCategoria === cat ? 'bg-oro-500 text-carbon-900' : 'bg-carbon-700 text-carbon-400'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-20">
           <Loader2 size={24} className="animate-spin text-oro-500" />
         </div>
       ) : (
         <div className="space-y-6 pb-8">
-          {categorias.map((cat) => (
+          {gruposCategorias.map((cat) => (
             <section key={cat}>
               <h3 className="text-xs font-mono text-carbon-600 uppercase tracking-widest mb-2">{cat}</h3>
               <div className="space-y-2">
-                {productos
+                {productosFiltrados
                   .filter((p) => (p.categoria || 'Otros') === cat)
                   .map((p) => (
                     <div
@@ -107,6 +140,7 @@ export default function AdminProductos() {
       {(modal === 'crear' || modal === 'editar') && (
         <ProductoModal
           producto={modal === 'editar' ? selected : null}
+          categorias={categorias.filter((c) => c.activa)}
           onClose={() => setModal(null)}
           onSave={async (data) => {
             try {
@@ -132,10 +166,12 @@ export default function AdminProductos() {
 
 function ProductoModal({
   producto,
+  categorias,
   onClose,
   onSave,
 }: {
   producto: Producto | null;
+  categorias: Categoria[];
   onClose: () => void;
   onSave: (data: Partial<Producto>) => Promise<void>;
 }) {
@@ -169,7 +205,7 @@ function ProductoModal({
 
   const f = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
 
-  const CATEGORIAS = ['Papas', 'Chifles', 'Mix', 'Bebidas', 'Otros'];
+  // Se recibe via prop; fallback al hardcoded si no hay categorías cargadas
 
   const handleSave = async () => {
     if (!form.nombre || form.precio_base <= 0) {
@@ -258,21 +294,34 @@ function ProductoModal({
             <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
               Categoría
             </label>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORIAS.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setForm({ ...form, categoria: cat })}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    form.categoria === cat
-                      ? 'bg-oro-500 text-carbon-900'
-                      : 'bg-carbon-700 text-carbon-600'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
+            {categorias.length > 0 ? (
+              <select
+                value={form.categoria}
+                onChange={f('categoria')}
+                className="input"
+              >
+                <option value="">Sin categoría</option>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.nombre}>{c.nombre}</option>
+                ))}
+              </select>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {['Papas', 'Chifles', 'Mix', 'Bebidas', 'Otros'].map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setForm({ ...form, categoria: cat })}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                      form.categoria === cat
+                        ? 'bg-oro-500 text-carbon-900'
+                        : 'bg-carbon-700 text-carbon-600'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>

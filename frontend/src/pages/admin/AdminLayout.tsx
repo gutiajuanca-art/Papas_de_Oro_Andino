@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { ShoppingBag, Users, Package, LogOut, Settings } from 'lucide-react';
+import { ShoppingBag, Users, Package, LogOut, Settings, Tag } from 'lucide-react';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { useTenantStore } from '../../hooks/useTenantStore';
 import { aplicarTema } from '../../lib/themes';
@@ -100,10 +100,11 @@ export default function AdminLayout() {
       {/* Bottom Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 max-w-2xl mx-auto bg-carbon-800 border-t border-carbon-700 flex safe-bottom z-20">
         {[
-          { to: '/admin/pedidos',   Icon: ShoppingBag, label: 'Pedidos',   badge: count },
-          { to: '/admin/clientes',  Icon: Users,        label: 'Clientes',  badge: 0 },
-          { to: '/admin/productos', Icon: Package,      label: 'Productos', badge: 0 },
-          { to: '/admin/config',    Icon: Settings,     label: 'Config',    badge: 0 },
+          { to: '/admin/pedidos',    Icon: ShoppingBag, label: 'Pedidos',   badge: count },
+          { to: '/admin/clientes',   Icon: Users,       label: 'Clientes',  badge: 0 },
+          { to: '/admin/productos',  Icon: Package,     label: 'Productos', badge: 0 },
+          { to: '/admin/categorias', Icon: Tag,         label: 'Categ.',    badge: 0 },
+          { to: '/admin/config',     Icon: Settings,    label: 'Config',    badge: 0 },
         ].map(({ to, Icon, label, badge }) => (
           <NavLink
             key={to}
