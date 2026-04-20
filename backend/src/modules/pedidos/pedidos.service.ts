@@ -152,8 +152,13 @@ export class PedidosService {
         );
       }
 
-      const precio_unitario =
-        Math.round(producto.precio_base * (1 + cliente.margen) * 100) / 100;
+      const usarMayorista =
+        producto.precio_mayorista_base &&
+        producto.min_cantidad_mayorista &&
+        item.cantidad >= producto.min_cantidad_mayorista;
+      const precio_unitario = usarMayorista
+        ? Math.round(producto.precio_mayorista_base! * (1 + cliente.margen) * 100) / 100
+        : Math.round(producto.precio_base * (1 + cliente.margen) * 100) / 100;
       const subtotal = Math.round(precio_unitario * item.cantidad * 100) / 100;
       total += subtotal;
 

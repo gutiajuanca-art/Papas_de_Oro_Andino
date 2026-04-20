@@ -6,6 +6,18 @@ export interface CartItem {
   cantidad: number;
 }
 
+export function getItemPrecio(item: CartItem): number {
+  const p = item.producto;
+  if (
+    p.precio_mayorista_final &&
+    p.min_cantidad_mayorista &&
+    item.cantidad >= p.min_cantidad_mayorista
+  ) {
+    return p.precio_mayorista_final;
+  }
+  return p.precio_final;
+}
+
 interface CartState {
   items: CartItem[];
   clienteId: string | null;
@@ -13,6 +25,7 @@ interface CartState {
   add: (producto: Producto) => void;
   remove: (productoId: string) => void;
   update: (productoId: string, cantidad: number) => void;
+  syncProductos: (productos: Producto[]) => void;
   clear: () => void;
   total: () => number;
   count: () => number;
@@ -55,13 +68,20 @@ export const useCartStore = create<CartState>((set, get) => ({
     });
   },
 
+  syncProductos: (productos) => {
+    const map = new Map(productos.map((p) => [p.id, p]));
+    set({
+      items: get().items.map((i) => {
+        const updated = map.get(i.producto.id);
+        return updated ? { ...i, producto: updated } : i;
+      }),
+    });
+  },
+
   clear: () => set({ items: [] }),
 
   total: () =>
-    get().items.reduce(
-      (acc, i) => acc + i.producto.precio_final * i.cantidad,
-      0,
-    ),
+    get().items.reduce((acc, i) => acc + getItemPrecio(i) * i.cantidad, 0),
 
   count: () => get().items.reduce((acc, i) => acc + i.cantidad, 0),
 }));

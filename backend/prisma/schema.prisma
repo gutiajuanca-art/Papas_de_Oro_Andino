@@ -53,10 +53,12 @@ model Producto {
   tenant_id   String?
   nombre      String
   descripcion String?
-  precio_base Float
-  stock       Int      @default(0)
-  imagen_url  String?
-  categoria   String?
+  precio_base              Float
+  precio_mayorista_base    Float?
+  min_cantidad_mayorista   Int?
+  stock                    Int      @default(0)
+  imagen_url               String?
+  categoria                String?
   activo      Boolean  @default(true)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt      @map("updated_at")

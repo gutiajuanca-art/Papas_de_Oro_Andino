@@ -59,6 +59,9 @@ export interface Producto {
   descripcion?: string;
   precio_base: number;
   precio_final: number; // con margen
+  precio_mayorista_base?: number | null;
+  precio_mayorista_final?: number | null; // precio mayorista con margen
+  min_cantidad_mayorista?: number | null;
   stock: number;
   imagen_url?: string;
   categoria?: string;

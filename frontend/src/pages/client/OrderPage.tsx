@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -9,10 +9,15 @@ import {
   getClientePublic, getCatalogo, createPedido, validarDni,
   Cliente, Producto,
 } from '../../lib/api';
-import { useCartStore } from '../../hooks/useCartStore';
+import { useCartStore, getItemPrecio, CartItem } from '../../hooks/useCartStore';
 import { formatCurrency } from '../../lib/helpers';
 
 type View = 'catalogo' | 'carrito';
+
+interface PedidoResumen {
+  items: CartItem[];
+  total: number;
+}
 
 export default function OrderPage() {
   const [params] = useSearchParams();
@@ -25,6 +30,7 @@ export default function OrderPage() {
   const [loading, setLoading]       = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [pedidoOk, setPedidoOk]     = useState(false);
+  const [pedidoResumen, setPedidoResumen] = useState<PedidoResumen | null>(null);
 
   // ── DNI auth ──────────────────────────────────────────────────
   const [dniVerificado, setDniVerificado] = useState(false);
@@ -54,34 +60,67 @@ export default function OrderPage() {
     }
   };
 
-  const { items, add, remove, update, clear, total, count, setCliente: setCartCliente } = useCartStore();
+  const { items, add, remove, update, clear, total, count, setCliente: setCartCliente, syncProductos } = useCartStore();
+
+  const clienteRef = useRef<Cliente | null>(null);
+
+  const cargarCatalogo = async (margen: number) => {
+    try {
+      const r = await getCatalogo(margen);
+      setProductos(r.data);
+      syncProductos(r.data);
+    } catch {
+      // silent — no interrumpir al usuario con toast en polling
+    }
+  };
 
   useEffect(() => {
     if (!clienteId || !dniVerificado) return;
-    if (cliente) {
-      // Ya tenemos el cliente desde validarDni, solo cargar catálogo
-      setCartCliente(cliente.id);
-      getCatalogo(cliente.margen)
-        .then((r) => setProductos(r.data))
-        .catch(() => toast.error('No se pudo cargar el catálogo'))
-        .finally(() => setLoading(false));
-      return;
-    }
-    getClientePublic(clienteId)
-      .then(async (cRes) => {
-        const c = cRes.data;
-        setCliente(c);
+
+    const initLoad = async () => {
+      try {
+        let c = cliente;
+        if (!c) {
+          const cRes = await getClientePublic(clienteId);
+          c = cRes.data;
+          setCliente(c);
+        }
+        clienteRef.current = c;
         setCartCliente(c.id);
         const pRes = await getCatalogo(c.margen);
         setProductos(pRes.data);
-      })
-      .catch(() => toast.error('No se pudo cargar el catálogo'))
-      .finally(() => setLoading(false));
+        syncProductos(pRes.data);
+      } catch {
+        toast.error('No se pudo cargar el catálogo');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initLoad();
   }, [clienteId, dniVerificado]);
+
+  // Polling cada 60s para precios en tiempo real
+  useEffect(() => {
+    if (!dniVerificado) return;
+    const interval = setInterval(() => {
+      if (clienteRef.current) {
+        cargarCatalogo(clienteRef.current.margen);
+      }
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [dniVerificado]);
+
+  // Mantener clienteRef actualizado
+  useEffect(() => {
+    clienteRef.current = cliente;
+  }, [cliente]);
 
   const handlePedido = async () => {
     if (!cliente || items.length === 0) return;
     setSubmitting(true);
+    const resumenItems = [...items];
+    const resumenTotal = total();
     try {
       await createPedido({
         cliente_id: cliente.id,
@@ -89,6 +128,7 @@ export default function OrderPage() {
         notas,
       });
       clear();
+      setPedidoResumen({ items: resumenItems, total: resumenTotal });
       setPedidoOk(true);
     } catch (e: any) {
       toast.error(e.response?.data?.message || 'Error al enviar pedido');
@@ -109,10 +149,29 @@ export default function OrderPage() {
   );
   if (loading)  return <LoadingScreen />;
   if (!cliente) return <ErrorScreen msg="Cliente no encontrado." />;
-  if (pedidoOk) return <SuccessScreen nombre={cliente.nombre} onBack={() => { setPedidoOk(false); setView('catalogo'); }} />;
+  if (pedidoOk) return (
+    <SuccessScreen
+      nombre={cliente.nombre}
+      resumen={pedidoResumen}
+      onBack={() => { setPedidoOk(false); setView('catalogo'); }}
+    />
+  );
 
   // Agrupar por categoría
   const categorias = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
+
+  // Calcular ahorro total mayorista en el carrito
+  const ahorroTotal = items.reduce((acc, item) => {
+    const p = item.producto;
+    if (
+      p.precio_mayorista_final &&
+      p.min_cantidad_mayorista &&
+      item.cantidad >= p.min_cantidad_mayorista
+    ) {
+      return acc + (p.precio_final - p.precio_mayorista_final) * item.cantidad;
+    }
+    return acc;
+  }, 0);
 
   return (
     <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-lg mx-auto">
@@ -179,6 +238,11 @@ export default function OrderPage() {
                             <p className="font-semibold text-white text-sm leading-tight">{p.nombre}</p>
                             {p.descripcion && <p className="text-xs text-carbon-600 mt-0.5">{p.descripcion}</p>}
                             <p className="text-oro-400 font-bold mt-1">{formatCurrency(p.precio_final)}</p>
+                            {p.precio_mayorista_final && p.min_cantidad_mayorista && (
+                              <p className="text-xs text-green-400 mt-0.5">
+                                🏷️ {formatCurrency(p.precio_mayorista_final)}/u desde {p.min_cantidad_mayorista} unid.
+                              </p>
+                            )}
                           </div>
                           {inCart ? (
                             <div className="flex items-center gap-2">
@@ -234,38 +298,65 @@ export default function OrderPage() {
               </div>
             ) : (
               <>
-                {items.map((item) => (
-                  <div key={item.producto.id} className="card flex items-center gap-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-white text-sm">{item.producto.nombre}</p>
-                      <p className="text-oro-400 text-sm mt-0.5">
-                        {formatCurrency(item.producto.precio_final)} × {item.cantidad} = {formatCurrency(item.producto.precio_final * item.cantidad)}
-                      </p>
+                {items.map((item) => {
+                  const precioEfectivo = getItemPrecio(item);
+                  const p = item.producto;
+                  const usaMayorista =
+                    p.precio_mayorista_final &&
+                    p.min_cantidad_mayorista &&
+                    item.cantidad >= p.min_cantidad_mayorista;
+                  const subtotal = precioEfectivo * item.cantidad;
+                  const ahorro = usaMayorista
+                    ? (p.precio_final - p.precio_mayorista_final!) * item.cantidad
+                    : 0;
+
+                  return (
+                    <div key={item.producto.id} className="card flex items-center gap-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-white text-sm">{p.nombre}</p>
+                        <div className="mt-0.5">
+                          {usaMayorista ? (
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-carbon-600 text-xs line-through">{formatCurrency(p.precio_final)}/u</span>
+                              <span className="text-green-400 text-sm font-bold">{formatCurrency(p.precio_mayorista_final!)}/u</span>
+                              <span className="text-xs text-green-400 bg-green-400/10 px-1.5 py-0.5 rounded-full">🏷️ Mayorista</span>
+                            </div>
+                          ) : (
+                            <span className="text-oro-400 text-sm">{formatCurrency(p.precio_final)}/u</span>
+                          )}
+                          <p className="text-oro-400 text-sm font-bold mt-0.5">
+                            × {item.cantidad} = {formatCurrency(subtotal)}
+                          </p>
+                          {ahorro > 0 && (
+                            <p className="text-green-400 text-xs mt-0.5">Ahorro: {formatCurrency(ahorro)}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => update(item.producto.id, item.cantidad - 1)} className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center">
+                          <Minus size={14} className="text-white" />
+                        </button>
+                        <input
+                          type="number"
+                          min="1"
+                          value={item.cantidad}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value);
+                            if (!isNaN(val) && val > 0) update(item.producto.id, val);
+                          }}
+                          className="w-14 text-center text-white font-bold bg-carbon-700 rounded-lg border border-carbon-600 focus:border-oro-500 focus:outline-none py-1 text-sm"
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                        />
+                        <button onClick={() => add(item.producto)} className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center">
+                          <Plus size={14} className="text-carbon-900" />
+                        </button>
+                        <button onClick={() => remove(item.producto.id)} className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center ml-1">
+                          <Trash2 size={14} className="text-red-400" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => update(item.producto.id, item.cantidad - 1)} className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center">
-                        <Minus size={14} className="text-white" />
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        value={item.cantidad}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value);
-                          if (!isNaN(val) && val > 0) update(item.producto.id, val);
-                        }}
-                        className="w-14 text-center text-white font-bold bg-carbon-700 rounded-lg border border-carbon-600 focus:border-oro-500 focus:outline-none py-1 text-sm"
-                        onClick={(e) => (e.target as HTMLInputElement).select()}
-                      />
-                      <button onClick={() => add(item.producto)} className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center">
-                        <Plus size={14} className="text-carbon-900" />
-                      </button>
-                      <button onClick={() => remove(item.producto.id)} className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center ml-1">
-                        <Trash2 size={14} className="text-red-400" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 <textarea
                   value={notas}
@@ -283,8 +374,16 @@ export default function OrderPage() {
       {view === 'carrito' && items.length > 0 && (
         <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-carbon-800 border-t border-carbon-700 px-4 pt-4 pb-6 safe-bottom">
           <div className="bg-carbon-700 rounded-xl px-4 py-3 mb-3">
-            <p className="text-carbon-600 text-xs mb-1">Total a pagar</p>
-            <p className="text-oro-400 font-display font-black text-3xl">{formatCurrency(total())}</p>
+            <div className="flex items-center justify-between mb-1">
+              <p className="text-carbon-500 text-xs">{items.length} producto{items.length > 1 ? 's' : ''} · {count()} unidades</p>
+              {ahorroTotal > 0 && (
+                <p className="text-green-400 text-xs font-semibold">Ahorro total: {formatCurrency(ahorroTotal)}</p>
+              )}
+            </div>
+            <div className="flex items-baseline justify-between">
+              <p className="text-carbon-400 text-sm">💳 Total a pagar</p>
+              <p className="text-oro-400 font-display font-black text-3xl">{formatCurrency(total())}</p>
+            </div>
           </div>
           <button
             onClick={handlePedido}
@@ -378,14 +477,52 @@ function ErrorScreen({ msg }: { msg: string }) {
   );
 }
 
-function SuccessScreen({ nombre, onBack }: { nombre: string; onBack: () => void }) {
+function SuccessScreen({
+  nombre,
+  resumen,
+  onBack,
+}: {
+  nombre: string;
+  resumen: { items: CartItem[]; total: number } | null;
+  onBack: () => void;
+}) {
   return (
-    <div className="min-h-dvh bg-carbon-900 flex items-center justify-center px-6">
-      <div className="text-center">
-        <div className="text-6xl mb-6 animate-bounce">🎉</div>
-        <h2 className="font-display text-2xl font-bold text-white mb-2">¡Pedido enviado!</h2>
-        <p className="text-carbon-600 mb-8">Pronto recibirás tu pedido, <span className="text-oro-400">{nombre}</span>.</p>
-        <button onClick={onBack} className="btn-oro">Ver catálogo</button>
+    <div className="min-h-dvh bg-carbon-900 flex flex-col items-center justify-center px-6">
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-6">
+          <div className="text-6xl mb-4 animate-bounce">🎉</div>
+          <h2 className="font-display text-2xl font-bold text-white mb-1">¡Pedido enviado!</h2>
+          <p className="text-carbon-500 text-sm">Gracias, <span className="text-oro-400 font-semibold">{nombre}</span></p>
+        </div>
+
+        {resumen && resumen.items.length > 0 && (
+          <div className="card mb-4 space-y-2">
+            <p className="text-xs font-mono text-carbon-600 uppercase tracking-widest mb-3">Resumen del pedido</p>
+            {resumen.items.map((item) => {
+              const precio = getItemPrecio(item);
+              return (
+                <div key={item.producto.id} className="flex items-center justify-between text-sm">
+                  <span className="text-carbon-400 flex-1 min-w-0 truncate">
+                    {item.producto.nombre} × {item.cantidad}
+                  </span>
+                  <span className="text-white font-semibold ml-2 flex-shrink-0">
+                    {formatCurrency(precio * item.cantidad)}
+                  </span>
+                </div>
+              );
+            })}
+            <div className="border-t border-carbon-700 pt-2 mt-2 flex items-center justify-between">
+              <span className="text-carbon-400 text-sm font-semibold">Total pagado</span>
+              <span className="text-oro-400 font-display font-black text-xl">{formatCurrency(resumen.total)}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="card mb-6 text-center">
+          <p className="text-carbon-400 text-sm">💵 Prepara tu pago en efectivo al recibir tu pedido</p>
+        </div>
+
+        <button onClick={onBack} className="btn-oro w-full">Ver catálogo</button>
       </div>
     </div>
   );

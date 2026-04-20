@@ -18,6 +18,16 @@ export class CreateProductoDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  precio_mayorista_base?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  min_cantidad_mayorista?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   stock?: number;
 
   @IsOptional()
@@ -42,6 +52,16 @@ export class UpdateProductoDto {
   @IsNumber()
   @Min(0)
   precio_base?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  precio_mayorista_base?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  min_cantidad_mayorista?: number;
 
   @IsOptional()
   @IsNumber()
@@ -79,6 +99,9 @@ export class ProductosService {
     return productos.map((p) => ({
       ...p,
       precio_final: Math.round(p.precio_base * (1 + margen) * 100) / 100,
+      precio_mayorista_final: p.precio_mayorista_base
+        ? Math.round(p.precio_mayorista_base * (1 + margen) * 100) / 100
+        : null,
     }));
   }
 

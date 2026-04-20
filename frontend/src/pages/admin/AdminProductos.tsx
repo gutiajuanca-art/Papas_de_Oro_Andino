@@ -140,12 +140,14 @@ function ProductoModal({
   onSave: (data: Partial<Producto>) => Promise<void>;
 }) {
   const [form, setForm] = useState({
-    nombre:      producto?.nombre      || '',
-    descripcion: producto?.descripcion || '',
-    precio_base: producto?.precio_base || 0,
-    stock:       producto?.stock       || 0,
-    categoria:   producto?.categoria   || 'Papas',
-    imagen_url:  producto?.imagen_url  || '',
+    nombre:                  producto?.nombre                  || '',
+    descripcion:             producto?.descripcion             || '',
+    precio_base:             producto?.precio_base             || 0,
+    precio_mayorista_base:   producto?.precio_mayorista_base   || '',
+    min_cantidad_mayorista:  producto?.min_cantidad_mayorista  || '',
+    stock:                   producto?.stock                   || 0,
+    categoria:               producto?.categoria               || 'Papas',
+    imagen_url:              producto?.imagen_url              || '',
   });
   const [saving, setSaving]           = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -175,7 +177,13 @@ function ProductoModal({
       return;
     }
     setSaving(true);
-    await onSave({ ...form, precio_base: Number(form.precio_base), stock: Number(form.stock) });
+    await onSave({
+      ...form,
+      precio_base: Number(form.precio_base),
+      stock: Number(form.stock),
+      precio_mayorista_base: form.precio_mayorista_base !== '' ? Number(form.precio_mayorista_base) : null,
+      min_cantidad_mayorista: form.min_cantidad_mayorista !== '' ? Number(form.min_cantidad_mayorista) : null,
+    });
     setSaving(false);
   };
 
@@ -213,6 +221,36 @@ function ProductoModal({
                 value={form.stock} onChange={f('stock')}
                 className="input"
               />
+            </div>
+          </div>
+
+          <div className="border border-carbon-700 rounded-xl p-3 space-y-3">
+            <p className="text-xs font-mono text-green-400 uppercase tracking-wider">🏷️ Precio mayorista (opcional)</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
+                  Precio mayorista (S/)
+                </label>
+                <input
+                  type="number" step="0.10" min="0"
+                  value={form.precio_mayorista_base}
+                  onChange={f('precio_mayorista_base')}
+                  placeholder="0.00"
+                  className="input"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono text-carbon-600 uppercase tracking-wider block mb-1.5">
+                  Desde (unidades)
+                </label>
+                <input
+                  type="number" min="1"
+                  value={form.min_cantidad_mayorista}
+                  onChange={f('min_cantidad_mayorista')}
+                  placeholder="10"
+                  className="input"
+                />
+              </div>
             </div>
           </div>
 
