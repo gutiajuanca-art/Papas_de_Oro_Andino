@@ -1,5 +1,6 @@
-// ── productos.service.ts ──────────────────────────────────────
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Inject } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { IsString, IsOptional, IsNumber, IsBoolean, Min } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -81,12 +82,25 @@ export class UpdateProductoDto {
   activo?: boolean;
 }
 
+const CATALOGO_TTL = 300_000; // 5 min
+
 @Injectable()
 export class ProductosService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
+  ) {}
+
+  private catalogoKey(tenantId?: string) {
+    return `catalogo:${tenantId ?? 'all'}`;
+  }
 
   // Catálogo público con precio ya calculado para un cliente
   async findAllPublic(margen: number = 0, tenantId?: string) {
+    const key = this.catalogoKey(tenantId);
+    const cached = await this.cacheManager.get<any[]>(key);
+    if (cached) return cached;
+
     const productos = await this.prisma.producto.findMany({
       where: {
         activo: true,
@@ -96,11 +110,14 @@ export class ProductosService {
       orderBy: [{ categoria: 'asc' }, { nombre: 'asc' }],
     });
 
-    return productos.map((p) => ({
+    const result = productos.map((p) => ({
       ...p,
       precio_final: p.precio_base,
       precio_mayorista_final: p.precio_mayorista_base ?? null,
     }));
+
+    await this.cacheManager.set(key, result, CATALOGO_TTL);
+    return result;
   }
 
   // Admin: todos los productos del tenant
@@ -118,26 +135,36 @@ export class ProductosService {
   }
 
   async create(dto: CreateProductoDto, tenantId: string) {
-    return this.prisma.producto.create({ data: { ...dto, tenant_id: tenantId } });
+    const producto = await this.prisma.producto.create({
+      data: { ...dto, tenant_id: tenantId },
+    });
+    await this.cacheManager.del(this.catalogoKey(tenantId));
+    return producto;
   }
 
   async update(id: string, dto: UpdateProductoDto) {
     await this.findOne(id);
-    return this.prisma.producto.update({ where: { id }, data: dto });
+    const producto = await this.prisma.producto.update({ where: { id }, data: dto });
+    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    return producto;
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    return this.prisma.producto.update({
+    const producto = await this.prisma.producto.update({
       where: { id },
       data: { activo: false },
     });
+    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    return producto;
   }
 
   async ajustarStock(id: string, cantidad: number) {
-    return this.prisma.producto.update({
+    const producto = await this.prisma.producto.update({
       where: { id },
       data: { stock: { decrement: cantidad } },
     });
+    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    return producto;
   }
 }

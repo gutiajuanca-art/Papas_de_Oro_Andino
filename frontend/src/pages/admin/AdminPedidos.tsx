@@ -26,24 +26,26 @@ export default function AdminPedidos() {
   const [loading, setLoading]       = useState(true);
   const [connected, setConnected]   = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [page, setPage]             = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const token = useAuthStore((s) => s.token);
   const setCount  = usePedidosActivos((s) => s.setCount);
   const increment = usePedidosActivos((s) => s.increment);
   const decrement = usePedidosActivos((s) => s.decrement);
 
-  const cargar = async () => {
+  const cargar = async (p = 1) => {
     try {
-      const estado = filtro === 'activos' ? undefined : filtro as EstadoPedido;
-      const res = await getPedidos(estado);
-      let data = res.data;
-      if (filtro === 'activos') {
+      const isActivos = filtro === 'activos';
+      const estado = isActivos ? undefined : filtro as EstadoPedido;
+      const limit = isActivos ? 100 : 20;
+      const res = await getPedidos(estado, p, limit);
+      let data = res.data.data;
+      if (isActivos) {
         data = data.filter((p) => !['entregado', 'cancelado'].includes(p.estado));
       }
       setPedidos(data);
-      // Actualizar badge con activos totales (siempre, independiente del filtro)
-      if (filtro === 'activos') {
-        setCount(data.length);
-      }
+      setTotalPages(res.data.totalPages);
+      if (isActivos) setCount(data.length);
     } catch {
       toast.error('Error cargando pedidos');
     } finally {
@@ -80,8 +82,9 @@ export default function AdminPedidos() {
     if (token) setConnected(true);
   }, [token]);
 
-  // Recargar cuando cambia el filtro
-  useEffect(() => { cargar(); }, [filtro]);
+  // Recargar cuando cambia el filtro o la página
+  useEffect(() => { setPage(1); cargar(1); }, [filtro]);
+  useEffect(() => { if (page > 1) { setLoading(true); cargar(page); } }, [page]);
 
   const cambiarEstado = async (
     pedidoId: string,
@@ -118,7 +121,7 @@ export default function AdminPedidos() {
           </span>
         </div>
         <button
-          onClick={() => { setLoading(true); cargar(); }}
+          onClick={() => { setLoading(true); cargar(page); }}
           className="w-9 h-9 bg-carbon-800 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
         >
           <RefreshCw size={15} className={`text-oro-400 ${loading ? 'animate-spin' : ''}`} />
@@ -153,16 +156,39 @@ export default function AdminPedidos() {
           <p className="text-carbon-600">No hay pedidos en esta categoría</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {pedidos.map((p) => (
-            <PedidoAdminCard
-              key={p.id}
-              pedido={p}
-              updating={updatingId === p.id}
-              onCambiarEstado={cambiarEstado}
-            />
-          ))}
-        </div>
+        <>
+          <div className="space-y-3">
+            {pedidos.map((p) => (
+              <PedidoAdminCard
+                key={p.id}
+                pedido={p}
+                updating={updatingId === p.id}
+                onCambiarEstado={cambiarEstado}
+              />
+            ))}
+          </div>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between mt-4 pb-4">
+              <button
+                onClick={() => setPage((p) => p - 1)}
+                disabled={page === 1}
+                className="px-4 py-2 bg-carbon-800 border border-carbon-700 rounded-xl text-sm text-carbon-600 disabled:opacity-40 active:scale-95 transition-transform"
+              >
+                ← Anterior
+              </button>
+              <span className="text-xs font-mono text-carbon-600">
+                {page} / {totalPages}
+              </span>
+              <button
+                onClick={() => setPage((p) => p + 1)}
+                disabled={page === totalPages}
+                className="px-4 py-2 bg-carbon-800 border border-carbon-700 rounded-xl text-sm text-carbon-600 disabled:opacity-40 active:scale-95 transition-transform"
+              >
+                Siguiente →
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

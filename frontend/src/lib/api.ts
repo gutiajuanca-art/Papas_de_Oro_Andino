@@ -107,12 +107,21 @@ export const uploadImagen = async (file: File): Promise<string> => {
   return res.data.url;
 };
 
+// Paginación
+export interface Paginated<T> {
+  data: T[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
 // Clientes
 export const getClientePublic = (id: string) =>
   api.get<Cliente>(`/clientes/public/${id}`);
 export const validarDni = (cliente_id: string, dni: string) =>
   api.post<Cliente>('/clientes/validar-dni', { cliente_id, dni });
-export const getClientes = () => api.get<Cliente[]>('/clientes');
+export const getClientes = (page = 1, limit = 20) =>
+  api.get<Paginated<Cliente>>(`/clientes?page=${page}&limit=${limit}`);
 export const getCliente = (id: string) => api.get<Cliente>(`/clientes/${id}`);
 export const createCliente = (data: Partial<Cliente>) =>
   api.post<Cliente>('/clientes', data);
@@ -172,8 +181,11 @@ export const createPedido = (data: {
   items: { producto_id: string; cantidad: number }[];
   notas?: string;
 }) => api.post<Pedido>('/pedidos', data);
-export const getPedidos = (estado?: EstadoPedido) =>
-  api.get<Pedido[]>(`/pedidos${estado ? `?estado=${estado}` : ''}`);
+export const getPedidos = (estado?: EstadoPedido, page = 1, limit = 20) => {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (estado) params.set('estado', estado);
+  return api.get<Paginated<Pedido>>(`/pedidos?${params}`);
+};
 export const getPedido = (id: string) => api.get<Pedido>(`/pedidos/${id}`);
 export const actualizarEstado = (
   id: string,

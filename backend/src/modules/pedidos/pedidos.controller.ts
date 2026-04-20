@@ -1,13 +1,8 @@
-// ── pedidos.controller.ts ─────────────────────────────────────
-// SSE usa token en query param porque EventSource no permite headers
 import {
   Controller, Get, Post, Patch, Param,
-  Body, UseGuards, Query, Sse, MessageEvent,
-  UnauthorizedException,
+  Body, UseGuards, Query,
 } from '@nestjs/common';
-import { Observable, interval } from 'rxjs';
-import { switchMap, from } from 'rxjs';
-import { JwtService } from '@nestjs/jwt';
+import { Throttle } from '@nestjs/throttler';
 import { PedidosService, CreatePedidoDto, UpdateEstadoDto } from './pedidos.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
@@ -15,10 +10,7 @@ import { EstadoPedido } from '@prisma/client';
 
 @Controller('pedidos')
 export class PedidosController {
-  constructor(
-    private pedidosService: PedidosService,
-    private jwtService: JwtService,
-  ) {}
+  constructor(private pedidosService: PedidosService) {}
 
   // ── PÚBLICO: cliente ve sus pedidos ───────────────────────
 
@@ -27,6 +19,7 @@ export class PedidosController {
     return this.pedidosService.findByCliente(clienteId);
   }
 
+  @Throttle([{ ttl: 60000, limit: 10 }])
   @Post()
   create(@Body() dto: CreatePedidoDto) {
     return this.pedidosService.create(dto);
@@ -39,8 +32,10 @@ export class PedidosController {
   findAll(
     @CurrentTenant() tenantId: string,
     @Query('estado') estado?: EstadoPedido,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
   ) {
-    return this.pedidosService.findAll(tenantId, estado);
+    return this.pedidosService.findAll(tenantId, estado, +page, +limit);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -53,28 +48,5 @@ export class PedidosController {
   @Patch(':id/estado')
   actualizarEstado(@Param('id') id: string, @Body() dto: UpdateEstadoDto) {
     return this.pedidosService.actualizarEstado(id, dto);
-  }
-
-  // ── SSE: tiempo real para admin ────────────────────────────
-  @Sse('stream')
-  stream(@Query('token') token: string): Observable<MessageEvent> {
-    let payload: any;
-    try {
-      payload = this.jwtService.verify(token, {
-        secret: process.env.JWT_SECRET || 'dev_secret',
-      });
-    } catch {
-      throw new UnauthorizedException('Token SSE inválido');
-    }
-
-    const tenantId: string = payload.tenant_id;
-
-    return interval(5000).pipe(
-      switchMap(() => from(this.pedidosService.getPedidosPendientes(tenantId))),
-      switchMap(async (pedidos) => ({
-        data: JSON.stringify({ pedidos, timestamp: new Date().toISOString() }),
-        type: 'pedidos',
-      })),
-    );
   }
 }

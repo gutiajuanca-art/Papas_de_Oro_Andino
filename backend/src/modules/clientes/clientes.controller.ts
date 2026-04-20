@@ -1,7 +1,7 @@
 // ── clientes.controller.ts ────────────────────────────────────
 import {
   Controller, Get, Post, Patch, Delete,
-  Param, Body, UseGuards,
+  Param, Body, UseGuards, Query,
 } from '@nestjs/common';
 import { IsString } from 'class-validator';
 import { ClientesService, CreateClienteDto, UpdateClienteDto } from './clientes.service';
@@ -36,8 +36,12 @@ export class ClientesController {
 
   @UseGuards(JwtAuthGuard)
   @Get()
-  findAll(@CurrentTenant() tenantId: string) {
-    return this.clientesService.findAll(tenantId);
+  findAll(
+    @CurrentTenant() tenantId: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.clientesService.findAll(tenantId, +page, +limit);
   }
 
   @UseGuards(JwtAuthGuard)

@@ -12,16 +12,20 @@ export default function AdminClientes() {
   const [loading, setLoading]     = useState(true);
   const [modal, setModal]         = useState<'crear' | 'editar' | 'qr' | null>(null);
   const [selected, setSelected]   = useState<Cliente | null>(null);
+  const [page, setPage]           = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const cargar = async () => {
+  const cargar = async (p = 1) => {
     try {
-      const res = await getClientes();
-      setClientes(res.data);
+      const res = await getClientes(p, 20);
+      setClientes(res.data.data);
+      setTotalPages(res.data.totalPages);
     } catch { toast.error('Error cargando clientes'); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { cargar(); }, []);
+  useEffect(() => { cargar(page); }, [page]);
+  useEffect(() => { setPage(1); }, []);
 
   const handleDelete = async (id: string) => {
     if (!confirm('¿Desactivar este cliente?')) return;
@@ -47,7 +51,8 @@ export default function AdminClientes() {
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={24} className="animate-spin text-oro-500" /></div>
       ) : (
-        <div className="space-y-3 pb-8">
+        <>
+        <div className="space-y-3 pb-2">
           {clientes.map((c) => (
             <div key={c.id} className="card">
               <div className="flex items-start justify-between gap-2">
@@ -105,6 +110,28 @@ export default function AdminClientes() {
             </div>
           ))}
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between py-4 pb-8">
+            <button
+              onClick={() => setPage((p) => p - 1)}
+              disabled={page === 1}
+              className="px-4 py-2 bg-carbon-800 border border-carbon-700 rounded-xl text-sm text-carbon-600 disabled:opacity-40 active:scale-95 transition-transform"
+            >
+              ← Anterior
+            </button>
+            <span className="text-xs font-mono text-carbon-600">
+              {page} / {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => p + 1)}
+              disabled={page === totalPages}
+              className="px-4 py-2 bg-carbon-800 border border-carbon-700 rounded-xl text-sm text-carbon-600 disabled:opacity-40 active:scale-95 transition-transform"
+            >
+              Siguiente →
+            </button>
+          </div>
+        )}
+        </>
       )}
 
       {/* Modal Crear/Editar */}

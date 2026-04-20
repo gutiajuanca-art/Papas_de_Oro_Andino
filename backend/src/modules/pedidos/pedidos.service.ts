@@ -95,23 +95,33 @@ export class PedidosService {
   }
 
   // ── Todos los pedidos (admin) ──────────────────────────────
-  async findAll(tenantId: string, estado?: EstadoPedido) {
-    return this.prisma.pedido.findMany({
-      where: {
-        tenant_id: tenantId,
-        ...(estado ? { estado } : {}),
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        cliente: {
-          select: {
-            id: true, nombre: true, direccion: true,
-            lat: true, lng: true, telefono: true,
+  async findAll(tenantId: string, estado?: EstadoPedido, page = 1, limit = 20) {
+    const skip = (page - 1) * limit;
+    const where = {
+      tenant_id: tenantId,
+      ...(estado ? { estado } : {}),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.pedido.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          cliente: {
+            select: {
+              id: true, nombre: true, direccion: true,
+              lat: true, lng: true, telefono: true,
+            },
           },
+          items: { include: { producto: true } },
         },
-        items: { include: { producto: true } },
-      },
-    });
+      }),
+      this.prisma.pedido.count({ where }),
+    ]);
+
+    return { data, total, page, totalPages: Math.ceil(total / limit) };
   }
 
   async findOne(id: string) {

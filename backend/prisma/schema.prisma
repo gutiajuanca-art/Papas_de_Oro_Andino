@@ -45,6 +45,7 @@ model Cliente {
   tenant    Tenant?  @relation(fields: [tenant_id], references: [id])
   pedidos   Pedido[]
 
+  @@index([tenant_id])
   @@map("clientes")
 }
 
@@ -66,6 +67,8 @@ model Producto {
   tenant       Tenant?      @relation(fields: [tenant_id], references: [id])
   pedido_items PedidoItem[]
 
+  @@index([tenant_id, activo])
+  @@index([categoria])
   @@map("productos")
 }
 
@@ -84,6 +87,7 @@ model Pedido {
   cliente  Cliente      @relation(fields: [cliente_id], references: [id])
   items    PedidoItem[]
 
+  @@index([tenant_id])
   @@index([cliente_id, createdAt(sort: Desc)])
   @@index([estado])
   @@index([createdAt(sort: Desc)])

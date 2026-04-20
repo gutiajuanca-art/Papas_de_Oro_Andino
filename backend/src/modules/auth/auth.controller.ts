@@ -1,5 +1,6 @@
 // ── auth.controller.ts ────────────────────────────────────────
 import { Controller, Post, Body, Headers } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString, MinLength } from 'class-validator';
 import { AuthService } from './auth.service';
 
@@ -16,6 +17,7 @@ class LoginDto {
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @Throttle([{ ttl: 60000, limit: 5 }])
   @Post('login')
   login(
     @Body() dto: LoginDto,

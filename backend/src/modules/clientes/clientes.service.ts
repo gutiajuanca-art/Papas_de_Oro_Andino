@@ -90,14 +90,22 @@ export class UpdateClienteDto {
 export class ClientesService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(tenantId: string) {
-    return this.prisma.cliente.findMany({
-      where: { activo: true, tenant_id: tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { pedidos: true } },
-      },
-    });
+  async findAll(tenantId: string, page = 1, limit = 20) {
+    const skip = (page - 1) * limit;
+    const where = { activo: true, tenant_id: tenantId };
+
+    const [data, total] = await Promise.all([
+      this.prisma.cliente.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: { _count: { select: { pedidos: true } } },
+      }),
+      this.prisma.cliente.count({ where }),
+    ]);
+
+    return { data, total, page, totalPages: Math.ceil(total / limit) };
   }
 
   async findOne(id: string) {

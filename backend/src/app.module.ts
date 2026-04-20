@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { CacheModule } from '@nestjs/cache-manager';
+import { redisStore } from 'cache-manager-ioredis-yet';
 import { PrismaModule } from './prisma/prisma.module';
 import { ClientesModule } from './modules/clientes/clientes.module';
 import { ProductosModule } from './modules/productos/productos.module';
@@ -13,8 +15,18 @@ import { CategoriasModule } from './modules/categorias/categorias.module';
 
 @Module({
   imports: [
-    // Rate limiting: 100 req/min por IP
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 100 }]),
+    // Rate limiting: 60 req/min por IP (endpoints específicos pueden sobrescribir)
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
+    // Caché Redis global
+    CacheModule.registerAsync({
+      isGlobal: true,
+      useFactory: async () => ({
+        store: await redisStore({
+          url: process.env.REDIS_URL || 'redis://redis:6379',
+        }),
+        ttl: 300_000, // 5 min por defecto
+      }),
+    }),
     PrismaModule,
     AuthModule,
     ClientesModule,
