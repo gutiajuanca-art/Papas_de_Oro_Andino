@@ -35,7 +35,7 @@ export default function AdminLayout() {
     if (!token) return;
     getPedidos()
       .then((res) => {
-        const activos = res.data.filter(
+        const activos = (res.data?.data ?? []).filter(
           (p: any) => !['entregado', 'cancelado'].includes(p.estado),
         ).length;
         setCount(activos);
