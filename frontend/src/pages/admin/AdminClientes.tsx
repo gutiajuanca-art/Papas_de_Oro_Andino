@@ -54,7 +54,7 @@ export default function AdminClientes() {
       ) : (
         <>
         <div className="space-y-3 pb-2">
-          {clientes.map((c) => (
+          {(clientes ?? []).map((c) => (
             <div key={c.id} className="card">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">

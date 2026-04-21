@@ -159,7 +159,7 @@ export default function AdminPedidos() {
       ) : (
         <>
           <div className="space-y-3">
-            {pedidos.map((p) => (
+            {(pedidos ?? []).map((p) => (
               <PedidoAdminCard
                 key={p.id}
                 pedido={p}
@@ -263,7 +263,7 @@ function PedidoAdminCard({
         <div className="border-t border-carbon-700/50 px-4 pb-4 pt-3 space-y-4">
           {/* Items */}
           <div className="space-y-1.5">
-            {pedido.items.map((item) => (
+            {(pedido.items ?? []).map((item) => (
               <div key={item.id} className="flex justify-between text-sm">
                 <span className="text-carbon-600">{item.cantidad}× {item.producto.nombre}</span>
                 <span className="text-white font-medium">{formatCurrency(item.subtotal)}</span>
