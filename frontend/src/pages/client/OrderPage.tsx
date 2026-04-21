@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ShoppingCart, Plus, Minus, Trash2, ChevronRight,
-  Package, ClipboardList, Loader2,
+  Package, ClipboardList, Loader2, ArrowLeft, Sun, Moon,
 } from 'lucide-react';
+import { useDarkMode } from '../../hooks/useDarkMode';
 import {
   getClientePublic, getCatalogo, createPedido, validarDni, getCategoriasPublic,
   Cliente, Producto, Categoria,
@@ -27,6 +28,7 @@ export default function OrderPage() {
   const [productos, setProductos]       = useState<Producto[]>([]);
   const [categorias, setCategorias]     = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
+  const { dark, toggle: toggleTheme } = useDarkMode();
   const [view, setView]                 = useState<View>('catalogo');
   const [notas, setNotas]           = useState('');
   const [loading, setLoading]       = useState(true);
@@ -160,6 +162,7 @@ export default function OrderPage() {
       nombre={cliente.nombre}
       resumen={pedidoResumen}
       onBack={() => { setPedidoOk(false); setView('catalogo'); }}
+      clienteId={clienteId ?? ''}
     />
   );
 
@@ -193,23 +196,33 @@ export default function OrderPage() {
   return (
     <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-lg mx-auto">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 px-4 py-3 safe-top">
+      <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 safe-top">
+        <div className="px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs text-carbon-600 font-mono">Papas de Oro Andino</p>
             <h1 className="font-display font-bold text-white text-lg leading-tight">{cliente.nombre}</h1>
           </div>
-          <button
-            onClick={() => setView(view === 'catalogo' ? 'carrito' : 'catalogo')}
-            className="relative bg-carbon-800 p-3 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
-          >
-            {view === 'catalogo' ? <ShoppingCart size={20} className="text-oro-400" /> : <Package size={20} className="text-oro-400" />}
-            {count() > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 bg-oro-500 text-carbon-900 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                {count()}
-              </span>
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              className="bg-carbon-800 p-2.5 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
+              aria-label="Cambiar tema"
+            >
+              {dark ? <Sun size={18} className="text-oro-400" /> : <Moon size={18} className="text-oro-400" />}
+            </button>
+            <button
+              onClick={() => setView(view === 'catalogo' ? 'carrito' : 'catalogo')}
+              className="relative bg-carbon-800 p-3 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
+            >
+              {view === 'catalogo' ? <ShoppingCart size={20} className="text-oro-400" /> : <Package size={20} className="text-oro-400" />}
+              {count() > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 bg-oro-500 text-carbon-900 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                  {count()}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Tabs */}
@@ -227,6 +240,7 @@ export default function OrderPage() {
               {v === 'catalogo' ? '🛍 Catálogo' : `🛒 Carrito${count() > 0 ? ` (${count()})` : ''}`}
             </button>
           ))}
+        </div>
         </div>
       </header>
 
@@ -339,6 +353,13 @@ export default function OrderPage() {
               </div>
             ) : (
               <>
+                <button
+                  onClick={() => setView('catalogo')}
+                  className="flex items-center gap-1.5 text-sm text-carbon-400 hover:text-white transition-colors mb-1"
+                >
+                  <ArrowLeft size={15} />
+                  Seguir comprando
+                </button>
                 {items.map((item) => {
                   const precioEfectivo = getItemPrecio(item);
                   const p = item.producto;
@@ -440,9 +461,9 @@ export default function OrderPage() {
       {/* FAB para ver mis pedidos */}
       <a
         href={`/mis-pedidos?client_id=${clienteId}`}
-        className="fixed bottom-24 right-4 bg-carbon-800 border border-carbon-700 p-3 rounded-2xl shadow-xl flex items-center gap-2 text-sm text-white active:scale-95 transition-transform"
+        className="fixed top-[6.5rem] right-4 z-10 bg-carbon-800 border border-carbon-700 p-2.5 rounded-2xl shadow-xl flex items-center gap-1.5 text-xs text-white active:scale-95 transition-transform"
       >
-        <ClipboardList size={18} className="text-oro-400" />
+        <ClipboardList size={16} className="text-oro-400" />
         <span className="font-medium">Mis pedidos</span>
       </a>
     </div>
@@ -522,10 +543,12 @@ function SuccessScreen({
   nombre,
   resumen,
   onBack,
+  clienteId,
 }: {
   nombre: string;
   resumen: { items: CartItem[]; total: number } | null;
   onBack: () => void;
+  clienteId: string;
 }) {
   return (
     <div className="min-h-dvh bg-carbon-900 flex flex-col items-center justify-center px-6">
@@ -563,7 +586,14 @@ function SuccessScreen({
           <p className="text-carbon-400 text-sm">💵 Prepara tu pago en efectivo al recibir tu pedido</p>
         </div>
 
-        <button onClick={onBack} className="btn-oro w-full">Ver catálogo</button>
+        <button onClick={onBack} className="btn-oro w-full mb-3">Ver catálogo</button>
+        <a
+          href={`/mis-pedidos?client_id=${clienteId}`}
+          className="btn-ghost w-full flex items-center justify-center gap-2"
+        >
+          <ClipboardList size={16} />
+          Ver estado del pedido
+        </a>
       </div>
     </div>
   );

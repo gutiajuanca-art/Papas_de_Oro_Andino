@@ -66,3 +66,28 @@
 /* Safe area para móviles con notch */
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .safe-top    { padding-top: env(safe-area-inset-top); }
+
+/* Modo claro */
+html.light body {
+  background-color: #ffffff;
+  color: #1c1917;
+}
+html.light .bg-carbon-900,
+html.light .bg-carbon-900\/95 { background-color: #f5f5f4 !important; }
+html.light .bg-carbon-800     { background-color: #e7e5e4 !important; }
+html.light .bg-carbon-700     { background-color: #d6d3d1 !important; }
+html.light .text-white        { color: #1c1917 !important; }
+html.light .text-carbon-400   { color: #57534e !important; }
+html.light .text-carbon-500   { color: #78716c !important; }
+html.light .text-carbon-600   { color: #a8a29e !important; }
+html.light .border-carbon-700 { border-color: #d6d3d1 !important; }
+html.light .border-carbon-600 { border-color: #e7e5e4 !important; }
+html.light .input {
+  background-color: #f5f5f4 !important;
+  color: #1c1917 !important;
+  border-color: #d6d3d1 !important;
+}
+html.light .card {
+  background-color: #e7e5e4 !important;
+  border-color: #d6d3d1 !important;
+}
