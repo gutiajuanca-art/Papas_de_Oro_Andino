@@ -6,6 +6,7 @@ import {
   Package, ClipboardList, Loader2, ArrowLeft, Sun, Moon,
 } from 'lucide-react';
 import { useDarkMode } from '../../hooks/useDarkMode';
+import { useDraggableFab } from '../../hooks/useDraggableFab';
 import {
   getClientePublic, getCatalogo, createPedido, validarDni, getCategoriasPublic,
   Cliente, Producto, Categoria,
@@ -29,6 +30,7 @@ export default function OrderPage() {
   const [categorias, setCategorias]     = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
   const { dark, toggle: toggleTheme } = useDarkMode();
+  const fab = useDraggableFab();
   const [view, setView]                 = useState<View>('catalogo');
   const [notas, setNotas]           = useState('');
   const [loading, setLoading]       = useState(true);
@@ -458,14 +460,20 @@ export default function OrderPage() {
         </div>
       )}
 
-      {/* FAB para ver mis pedidos */}
-      <a
-        href={`/mis-pedidos?client_id=${clienteId}`}
-        className="fixed top-[6.5rem] right-4 z-10 bg-carbon-800 border border-carbon-700 p-2.5 rounded-2xl shadow-xl flex items-center gap-1.5 text-xs text-white active:scale-95 transition-transform"
-      >
-        <ClipboardList size={16} className="text-oro-400" />
-        <span className="font-medium">Mis pedidos</span>
-      </a>
+      {/* FAB arrastrable para ver mis pedidos */}
+      {fab.mounted && (
+        <div
+          {...fab.handlers}
+          onClick={() => { if (!fab.wasDragged()) window.location.href = `/mis-pedidos?client_id=${clienteId}`; }}
+          role="button"
+          aria-label="Mis pedidos"
+          style={{ left: fab.pos.x, top: fab.pos.y }}
+          className="fixed z-30 touch-none select-none cursor-grab active:cursor-grabbing bg-carbon-800 border border-carbon-700 p-2.5 rounded-2xl shadow-xl flex items-center gap-1.5 text-xs text-white"
+        >
+          <ClipboardList size={16} className="text-oro-400" />
+          <span className="font-medium">Mis pedidos</span>
+        </div>
+      )}
     </div>
   );
 }
