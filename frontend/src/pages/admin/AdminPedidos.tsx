@@ -39,12 +39,13 @@ export default function AdminPedidos() {
       const estado = isActivos ? undefined : filtro as EstadoPedido;
       const limit = isActivos ? 100 : 20;
       const res = await getPedidos(estado, p, limit);
-      let data = res.data.data;
+      const raw = res.data as any;
+      let data: Pedido[] = Array.isArray(raw) ? raw : (raw?.data ?? []);
       if (isActivos) {
         data = data.filter((p) => !['entregado', 'cancelado'].includes(p.estado));
       }
       setPedidos(data);
-      setTotalPages(res.data.totalPages);
+      setTotalPages(raw?.totalPages ?? 1);
       if (isActivos) setCount(data.length);
     } catch {
       toast.error('Error cargando pedidos');

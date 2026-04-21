@@ -18,8 +18,9 @@ export default function AdminClientes() {
   const cargar = async (p = 1) => {
     try {
       const res = await getClientes(p, 20);
-      setClientes(res.data.data);
-      setTotalPages(res.data.totalPages);
+      const raw = res.data as any;
+      setClientes(Array.isArray(raw) ? raw : (raw?.data ?? []));
+      setTotalPages(raw?.totalPages ?? 1);
     } catch { toast.error('Error cargando clientes'); }
     finally { setLoading(false); }
   };
