@@ -42,7 +42,12 @@ export default function OrderPage() {
 
   // Cargar config pública del tenant al montar (sin auth, para logo y nombre)
   useEffect(() => {
-    getTenantPublicConfig().then((r) => setTenantCfg(r.data)).catch(() => {});
+    getTenantPublicConfig()
+      .then((r) => {
+        console.log('[tenant config]', r.data);
+        setTenantCfg(r.data);
+      })
+      .catch((e) => console.error('[tenant config] error', e));
   }, []);
 
   // ── DNI auth ──────────────────────────────────────────────────
@@ -214,6 +219,10 @@ export default function OrderPage() {
                 src={tenantCfg.logo_url}
                 alt="logo"
                 className="w-9 h-9 rounded-xl object-cover flex-shrink-0"
+                onError={(e) => {
+                  console.error('[logo] imagen no cargó:', tenantCfg.logo_url);
+                  (e.target as HTMLImageElement).style.display = 'none';
+                }}
               />
             ) : null}
             <div className="min-w-0">
