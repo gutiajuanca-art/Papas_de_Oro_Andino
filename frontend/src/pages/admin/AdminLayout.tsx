@@ -70,7 +70,7 @@ export default function AdminLayout() {
     <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-2xl mx-auto">
       {/* Top bar */}
       <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 px-4 pt-6 pb-3 safe-top flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           {logo_url ? (
             <img
               src={logo_url}
@@ -78,17 +78,17 @@ export default function AdminLayout() {
               className="w-9 h-9 rounded-xl object-cover flex-shrink-0"
             />
           ) : (
-            <span className="text-2xl">🥔</span>
+            <span className="text-2xl flex-shrink-0">🥔</span>
           )}
-          <div>
-            <h1 className="font-display font-bold text-white text-base leading-none">{nombre}</h1>
-            {dominio && <p className="text-xs text-carbon-600 font-mono">{dominio}</p>}
+          <div className="min-w-0">
+            <h1 className="font-display font-bold text-white text-base leading-none truncate">{nombre}</h1>
+            {dominio && <p className="text-xs text-carbon-600 font-mono truncate">{dominio}</p>}
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={toggle}
-            className="w-9 h-9 bg-carbon-800 rounded-xl flex items-center justify-center transition-colors"
+            className="w-9 h-9 bg-carbon-800 border border-carbon-700 rounded-xl flex items-center justify-center active:scale-95 transition-transform"
             title={dark ? 'Modo claro' : 'Modo oscuro'}
           >
             {dark

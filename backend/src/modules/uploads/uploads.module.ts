@@ -22,7 +22,7 @@ const UPLOAD_DIR = '/app/uploads';
           cb(null, `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
         },
       }),
-      limits: { fileSize: 2 * 1024 * 1024 },
+      limits: { fileSize: 5 * 1024 * 1024 },
       fileFilter: (_req, file, cb) => {
         const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         if (allowed.includes(file.mimetype)) cb(null, true);

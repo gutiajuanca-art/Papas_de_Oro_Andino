@@ -300,6 +300,15 @@ export default function OrderPage() {
                                 🏷️ {formatCurrency(p.precio_mayorista_final)}/u desde {p.min_cantidad_mayorista} unid.
                               </p>
                             )}
+                            {p.stock <= 10 && p.stock > 0 ? (
+                              <p className="text-xs text-amber-400 font-semibold mt-1">
+                                ⚠️ Solo {p.stock} disponibles
+                              </p>
+                            ) : p.stock > 10 ? (
+                              <p className="text-xs text-green-500 mt-1">
+                                ✓ {p.stock} en stock
+                              </p>
+                            ) : null}
                           </div>
                           {inCart ? (
                             <div className="flex items-center gap-2">
