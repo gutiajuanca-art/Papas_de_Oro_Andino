@@ -19,7 +19,7 @@ export class PedidosController {
     return this.pedidosService.findByCliente(clienteId);
   }
 
-  @Throttle([{ ttl: 60000, limit: 10 }])
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   @Post()
   create(@Body() dto: CreatePedidoDto) {
     return this.pedidosService.create(dto);

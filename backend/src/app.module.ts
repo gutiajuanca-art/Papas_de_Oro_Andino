@@ -20,12 +20,17 @@ import { CategoriasModule } from './modules/categorias/categorias.module';
     // Caché Redis global
     CacheModule.registerAsync({
       isGlobal: true,
-      useFactory: async () => ({
-        store: await redisStore({
-          url: process.env.REDIS_URL || 'redis://redis:6379',
-        }),
-        ttl: 300_000, // 5 min por defecto
-      }),
+      useFactory: async () => {
+        const raw = process.env.REDIS_URL || 'redis://redis:6379';
+        const parsed = new URL(raw);
+        return {
+          store: await redisStore({
+            host: parsed.hostname,
+            port: Number(parsed.port) || 6379,
+          }),
+          ttl: 300_000,
+        };
+      },
     }),
     PrismaModule,
     AuthModule,

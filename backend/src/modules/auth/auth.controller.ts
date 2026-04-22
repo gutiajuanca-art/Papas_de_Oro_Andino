@@ -17,7 +17,7 @@ class LoginDto {
 export class AuthController {
   constructor(private authService: AuthService) {}
 
-  @Throttle([{ ttl: 60000, limit: 5 }])
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @Post('login')
   login(
     @Body() dto: LoginDto,
