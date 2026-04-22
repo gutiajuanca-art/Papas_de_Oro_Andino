@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
+import { safeGet, safeSet } from '../lib/storage';
 
 export function useDarkMode() {
   const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem('theme');
+    const saved = safeGet('theme');
     return saved ? saved === 'dark' : true;
   });
 
   useEffect(() => {
     document.documentElement.classList.toggle('light', !dark);
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
+    safeSet('theme', dark ? 'dark' : 'light');
   }, [dark]);
 
   return { dark, toggle: () => setDark((d) => !d) };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, Upload, Save, Store, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getTenantMe, updateTenantMe, uploadImagen, TenantConfig } from '../../lib/api';
+import { getTenantMe, updateTenantMe, uploadLogo, TenantConfig } from '../../lib/api';
 import { aplicarTema, TEMAS, TemaKey } from '../../lib/themes';
 import { useTenantStore } from '../../hooks/useTenantStore';
 
@@ -37,7 +37,7 @@ export default function AdminConfig() {
     if (!file || !config) return;
     setUploadingLogo(true);
     try {
-      const url = await uploadImagen(file);
+      const url = await uploadLogo(file);
       setConfig({ ...config, logo_url: url });
       toast.success('Logo subido — guarda para aplicar');
     } catch {

@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { ShoppingBag, Users, Package, LogOut, Settings, Tag } from 'lucide-react';
+import { ShoppingBag, Users, Package, LogOut, Settings, Tag, Sun, Moon } from 'lucide-react';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { useTenantStore } from '../../hooks/useTenantStore';
+import { useDarkMode } from '../../hooks/useDarkMode';
 import { aplicarTema } from '../../lib/themes';
 import { getTenantMe, getPedidos } from '../../lib/api';
 import { usePedidosActivos } from '../../hooks/usePedidosActivos';
@@ -60,6 +61,7 @@ export default function AdminLayout() {
     navigate('/admin/login');
   };
 
+  const { dark, toggle } = useDarkMode();
   const nombre   = config?.nombre   || 'Admin';
   const dominio  = config?.dominio  || '';
   const logo_url = config?.logo_url || null;
@@ -83,13 +85,24 @@ export default function AdminLayout() {
             {dominio && <p className="text-xs text-carbon-600 font-mono">{dominio}</p>}
           </div>
         </div>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-1.5 text-carbon-600 hover:text-red-400 transition-colors text-sm"
-        >
-          <LogOut size={16} />
-          <span className="font-medium">Salir</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggle}
+            className="w-9 h-9 bg-carbon-800 rounded-xl flex items-center justify-center transition-colors"
+            title={dark ? 'Modo claro' : 'Modo oscuro'}
+          >
+            {dark
+              ? <Sun size={16} className="text-oro-400" />
+              : <Moon size={16} className="text-carbon-400" />}
+          </button>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1.5 text-carbon-600 hover:text-red-400 transition-colors text-sm"
+          >
+            <LogOut size={16} />
+            <span className="font-medium">Salir</span>
+          </button>
+        </div>
       </header>
 
       {/* Page content */}

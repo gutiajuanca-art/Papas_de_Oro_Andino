@@ -1,5 +1,6 @@
 // src/lib/api.ts
 import axios from 'axios';
+import { safeGet, safeRemove } from './storage';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -8,7 +9,7 @@ const api = axios.create({
 
 // Inyectar token JWT y dominio en cada request
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('admin_token');
+  const token = safeGet('admin_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
   // Detectar tenant automáticamente por el hostname del navegador
@@ -22,7 +23,7 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem('admin_token');
+      safeRemove('admin_token');
       if (window.location.pathname.startsWith('/admin')) {
         window.location.href = '/admin/login';
       }
@@ -102,6 +103,15 @@ export const uploadImagen = async (file: File): Promise<string> => {
   const formData = new FormData();
   formData.append('file', file);
   const res = await api.post<{ url: string }>('/uploads/imagen', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return res.data.url;
+};
+
+export const uploadLogo = async (file: File): Promise<string> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await api.post<{ url: string }>('/uploads/logo', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return res.data.url;
