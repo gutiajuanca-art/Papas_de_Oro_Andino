@@ -26,8 +26,8 @@ export default function OrderPage() {
   const [params] = useSearchParams();
   const clienteId = params.get('client_id');
 
-  const [cliente, setCliente]           = useState<Cliente | null>(null);
-  const [tenantCfg, setTenantCfg]       = useState<TenantPublicConfig | null>(null);
+  const [cliente, setCliente]             = useState<Cliente | null>(null);
+  const [tenantConfig, setTenantConfig]   = useState<TenantPublicConfig | null>(null);
   const [productos, setProductos]       = useState<Producto[]>([]);
   const [categorias, setCategorias]     = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
@@ -45,7 +45,7 @@ export default function OrderPage() {
     getTenantPublicConfig()
       .then((r) => {
         console.log('[tenant config]', r.data);
-        setTenantCfg(r.data);
+        setTenantConfig(r.data);
       })
       .catch((e) => console.error('[tenant config] error', e));
   }, []);
@@ -180,6 +180,8 @@ export default function OrderPage() {
     />
   );
 
+  console.log('[logo_url]', tenantConfig?.logo_url);
+
   // Categorías con productos activos en el catálogo
   const catsEnCatalogo = [...new Set(productos.map((p) => p.categoria || 'Otros'))];
   // Usar categorías oficiales si existen, fallback a derivadas del catálogo
@@ -214,20 +216,20 @@ export default function OrderPage() {
         <div className="px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            {tenantCfg?.logo_url ? (
+            {tenantConfig?.logo_url && (
               <img
-                src={tenantCfg.logo_url}
+                src={tenantConfig.logo_url}
                 alt="logo"
-                className="w-9 h-9 rounded-xl object-cover flex-shrink-0"
+                className="h-10 w-auto rounded-xl object-cover flex-shrink-0"
                 onError={(e) => {
-                  console.error('[logo] imagen no cargó:', tenantCfg.logo_url);
+                  console.error('[logo] imagen no cargó:', tenantConfig.logo_url);
                   (e.target as HTMLImageElement).style.display = 'none';
                 }}
               />
-            ) : null}
+            )}
             <div className="min-w-0">
               <p className="text-xs text-carbon-600 font-mono truncate">
-                {tenantCfg?.nombre || 'Papas de Oro Andino'}
+                {tenantConfig?.nombre || 'Papas de Oro Andino'}
               </p>
               <h1 className="font-display font-bold text-white text-lg leading-tight truncate">
                 {cliente.nombre}
