@@ -55,6 +55,21 @@ export class TenantsService {
     return tenant;
   }
 
+  async findPublicConfigByDomain(dominio: string) {
+    const key = `config:domain:${dominio}`;
+    const cached = await this.cacheManager.get<object>(key);
+    if (cached) return cached;
+
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { activo: true, ...(dominio && dominio !== 'localhost' ? { dominio } : {}) },
+      select: { nombre: true, logo_url: true, tema: true },
+    });
+
+    const result = tenant ?? { nombre: 'Papas de Oro', logo_url: null, tema: 'oro' };
+    await this.cacheManager.set(key, result, CONFIG_TTL);
+    return result;
+  }
+
   async update(id: string, dto: UpdateTenantDto) {
     const tenant = await this.prisma.tenant.update({ where: { id }, data: dto });
     await this.cacheManager.del(this.configKey(id));

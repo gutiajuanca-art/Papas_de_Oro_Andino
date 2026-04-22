@@ -9,7 +9,8 @@ import { useDarkMode } from '../../hooks/useDarkMode';
 import { useDraggableFab } from '../../hooks/useDraggableFab';
 import {
   getClientePublic, getCatalogo, createPedido, validarDni, getCategoriasPublic,
-  Cliente, Producto, Categoria,
+  getTenantPublicConfig,
+  Cliente, Producto, Categoria, TenantPublicConfig,
 } from '../../lib/api';
 import { useCartStore, getItemPrecio, CartItem } from '../../hooks/useCartStore';
 import { formatCurrency } from '../../lib/helpers';
@@ -26,6 +27,7 @@ export default function OrderPage() {
   const clienteId = params.get('client_id');
 
   const [cliente, setCliente]           = useState<Cliente | null>(null);
+  const [tenantCfg, setTenantCfg]       = useState<TenantPublicConfig | null>(null);
   const [productos, setProductos]       = useState<Producto[]>([]);
   const [categorias, setCategorias]     = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
@@ -37,6 +39,11 @@ export default function OrderPage() {
   const [submitting, setSubmitting] = useState(false);
   const [pedidoOk, setPedidoOk]     = useState(false);
   const [pedidoResumen, setPedidoResumen] = useState<PedidoResumen | null>(null);
+
+  // Cargar config pública del tenant al montar (sin auth, para logo y nombre)
+  useEffect(() => {
+    getTenantPublicConfig().then((r) => setTenantCfg(r.data)).catch(() => {});
+  }, []);
 
   // ── DNI auth ──────────────────────────────────────────────────
   const [dniVerificado, setDniVerificado] = useState(false);
@@ -201,9 +208,22 @@ export default function OrderPage() {
       <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 safe-top">
         <div className="px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-carbon-600 font-mono">Papas de Oro Andino</p>
-            <h1 className="font-display font-bold text-white text-lg leading-tight">{cliente.nombre}</h1>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {tenantCfg?.logo_url ? (
+              <img
+                src={tenantCfg.logo_url}
+                alt="logo"
+                className="w-9 h-9 rounded-xl object-cover flex-shrink-0"
+              />
+            ) : null}
+            <div className="min-w-0">
+              <p className="text-xs text-carbon-600 font-mono truncate">
+                {tenantCfg?.nombre || 'Papas de Oro Andino'}
+              </p>
+              <h1 className="font-display font-bold text-white text-lg leading-tight truncate">
+                {cliente.nombre}
+              </h1>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button

@@ -151,9 +151,16 @@ export interface TenantConfig {
   plan: string;
   activo: boolean;
 }
+export interface TenantPublicConfig {
+  nombre: string;
+  logo_url?: string | null;
+  tema: string;
+}
 export const getTenantMe = () => api.get<TenantConfig>('/tenants/me');
 export const updateTenantMe = (data: Partial<TenantConfig>) =>
   api.patch<TenantConfig>('/tenants/me', data);
+export const getTenantPublicConfig = () =>
+  api.get<TenantPublicConfig>('/tenants/public');
 
 // Categorías
 export interface Categoria {
