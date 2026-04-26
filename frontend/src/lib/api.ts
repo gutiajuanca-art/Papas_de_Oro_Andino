@@ -1,6 +1,6 @@
 // src/lib/api.ts
 import axios from 'axios';
-import { safeGet, safeRemove } from './storage';
+import { sessionGet, sessionRemove } from './storage';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -9,7 +9,7 @@ const api = axios.create({
 
 // Inyectar token JWT y dominio en cada request
 api.interceptors.request.use((config) => {
-  const token = safeGet('admin_token');
+  const token = sessionGet('admin_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
 
   // Detectar tenant automáticamente por el hostname del navegador
@@ -23,7 +23,7 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      safeRemove('admin_token');
+      sessionRemove('admin_token');
       if (window.location.pathname.startsWith('/admin')) {
         window.location.href = '/admin/login';
       }

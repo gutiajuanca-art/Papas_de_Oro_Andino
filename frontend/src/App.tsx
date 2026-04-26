@@ -4,7 +4,7 @@ import { useAuthStore } from './hooks/useAuthStore';
 import { useTenantStore } from './hooks/useTenantStore';
 import { aplicarTema } from './lib/themes';
 import { getTenantMe } from './lib/api';
-import { initStorage, sanitizeStorage, safeGet } from './lib/storage';
+import { initStorage, sanitizeStorage } from './lib/storage';
 
 initStorage();
 sanitizeStorage();
@@ -49,7 +49,7 @@ export default function App() {
 
   // Al cargar la app con sesión activa, obtener config real del tenant
   useEffect(() => {
-    const token = safeGet('admin_token');
+    const token = useAuthStore.getState().token;
     if (!token) return;
     // Aplicar tema del JWT inmediatamente (sin esperar la red)
     const payload = decodeJwt(token);
