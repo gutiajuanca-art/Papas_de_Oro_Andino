@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useDarkMode } from '../../hooks/useDarkMode';
 import { useDraggableFab } from '../../hooks/useDraggableFab';
+import { useInstallPrompt } from '../../hooks/useInstallPrompt';
 import {
   getClientePublic, getCatalogo, createPedido, validarDni, getCategoriasPublic,
   getTenantPublicConfig,
@@ -33,6 +34,7 @@ export default function OrderPage() {
   const [categoriaActiva, setCategoriaActiva] = useState<string>('');
   const { dark, toggle: toggleTheme } = useDarkMode();
   const fab = useDraggableFab();
+  const { canInstall, isIOS, install, isInstalled } = useInstallPrompt();
   const [view, setView]                 = useState<View>('catalogo');
   const [notas, setNotas]           = useState('');
   const [loading, setLoading]       = useState(true);
@@ -237,6 +239,16 @@ export default function OrderPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {canInstall && !isInstalled && (
+              <button
+                onClick={isIOS ? undefined : install}
+                title={isIOS ? 'Toca Compartir → Añadir a inicio' : 'Instalar app'}
+                className="bg-carbon-800 p-2.5 rounded-xl border border-carbon-700 active:scale-95 transition-transform text-base leading-none"
+                aria-label="Instalar app"
+              >
+                📲
+              </button>
+            )}
             <button
               onClick={toggleTheme}
               className="bg-carbon-800 p-2.5 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
