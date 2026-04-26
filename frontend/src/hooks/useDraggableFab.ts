@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { safeGet, safeSet } from '../lib/storage';
 
 interface Pos { x: number; y: number }
 
@@ -21,9 +22,9 @@ function defaultPos(): Pos {
 
 function loadPos(): Pos {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGet(STORAGE_KEY);
     if (raw) return clamp(JSON.parse(raw));
-  } catch { /* ignore */ }
+  } catch {}
   return defaultPos();
 }
 
@@ -58,7 +59,7 @@ export function useDraggableFab() {
     dragging.current = false;
     const clamped = clamp(finalPos);
     setPos(clamped);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(clamped));
+    safeSet(STORAGE_KEY, JSON.stringify(clamped));
   }, []);
 
   // Mouse handlers

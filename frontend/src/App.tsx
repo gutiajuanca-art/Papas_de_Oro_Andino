@@ -4,9 +4,10 @@ import { useAuthStore } from './hooks/useAuthStore';
 import { useTenantStore } from './hooks/useTenantStore';
 import { aplicarTema } from './lib/themes';
 import { getTenantMe } from './lib/api';
-import { initStorage, safeGet } from './lib/storage';
+import { initStorage, sanitizeStorage, safeGet } from './lib/storage';
 
 initStorage();
+sanitizeStorage();
 
 // Cliente
 import OrderPage      from './pages/client/OrderPage';
