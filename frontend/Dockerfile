@@ -13,7 +13,7 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+RUN rm -rf dist && npm run build
 
 # ── Stage 2: Nginx static ─────────────────────────────────────
 FROM nginx:alpine AS runner
