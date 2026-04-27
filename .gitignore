@@ -42,3 +42,4 @@ redis_data/
 
 # Scripts de deploy con datos sensibles
 scripts/*.env
+*:Zone.Identifier
