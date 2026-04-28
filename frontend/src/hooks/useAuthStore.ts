@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { loginAdmin } from '../lib/api';
 import { aplicarTema } from '../lib/themes';
-import { sessionGet, sessionSet, sessionRemove, safeSet, safeRemove } from '../lib/storage';
+import { sessionGet, sessionSet, sessionRemove, safeRemove } from '../lib/storage';
 import toast from 'react-hot-toast';
 
 function decodeJwt(token: string): Record<string, any> {
@@ -30,7 +30,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
       const res = await loginAdmin(email, password);
       const token = res.data.access_token;
       sessionSet('admin_token', token);
-      safeSet('admin_token', token);
+      localStorage.setItem('admin_token', token);
       console.log('[auth] localStorage admin_token guardado:', !!localStorage.getItem('admin_token'));
       set({ token });
       const payload = decodeJwt(token);

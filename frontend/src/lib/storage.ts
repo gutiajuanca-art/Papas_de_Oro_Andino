@@ -30,6 +30,7 @@ export function safeGet(key: string): string | null {
 }
 
 export function safeSet(key: string, value: string): void {
+  console.log('[safeSet] guardando:', key, '→', !!value);
   try {
     localStorage.setItem(key, value);
   } catch {
