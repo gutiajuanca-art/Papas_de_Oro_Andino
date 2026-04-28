@@ -360,7 +360,7 @@ function QRModal({ cliente, onClose }: { cliente: Cliente; onClose: () => void }
 
         <div className="flex gap-3">
           <a
-            href={qrUrl}
+            href={`${qrUrl}&admin_preview=true`}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-ghost flex-1 text-sm text-center"

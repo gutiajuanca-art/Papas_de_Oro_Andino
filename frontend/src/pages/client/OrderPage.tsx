@@ -14,6 +14,7 @@ import {
 } from '../../lib/api';
 import { useCartStore, getItemPrecio, CartItem } from '../../hooks/useCartStore';
 import { formatCurrency } from '../../lib/helpers';
+import { sessionGet } from '../../lib/storage';
 
 type View = 'catalogo' | 'carrito';
 
@@ -57,7 +58,12 @@ export default function OrderPage() {
   const [dniLoading, setDniLoading]       = useState(false);
 
   useEffect(() => {
-    if (clienteId && sessionStorage.getItem(`dni_ok_${clienteId}`)) {
+    if (!clienteId) return;
+    if (params.get('admin_preview') === 'true' && sessionGet('admin_token')) {
+      setDniVerificado(true);
+      return;
+    }
+    if (sessionStorage.getItem(`dni_ok_${clienteId}`)) {
       setDniVerificado(true);
     }
   }, [clienteId]);

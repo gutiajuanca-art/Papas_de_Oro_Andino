@@ -78,26 +78,14 @@ export default function MisPedidos() {
       </header>
 
       <main className="px-4 pt-4 space-y-4 pb-12">
-        {/* Banner en camino */}
-        {activo?.estado === 'en_camino' && (
-          <div className="bg-oro-500 rounded-2xl p-4 text-center animate-pulse">
-            <p className="text-carbon-900 font-display font-bold text-xl">
-              🚚 ¡Tu pedido está en camino!
+        {/* Banner pedido aceptado */}
+        {activo?.estado === 'aceptado' && (
+          <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-4 text-center">
+            <p className="text-blue-400 font-display font-bold text-xl">
+              ✅ Tu pedido está siendo procesado
             </p>
-            <p className="text-carbon-900/70 text-sm mt-1">
-              El repartidor va hacia ti
-            </p>
-          </div>
-        )}
-
-        {/* Banner pago confirmado */}
-        {activo?.estado === 'pagado' && (
-          <div className="bg-emerald-500 rounded-2xl p-4 text-center">
-            <p className="text-white font-display font-bold text-xl">
-              💰 Pago confirmado
-            </p>
-            <p className="text-white/70 text-sm mt-1">
-              Preparando tu comprobante...
+            <p className="text-blue-400/70 text-sm mt-1">
+              Pronto recibirás tu pedido
             </p>
           </div>
         )}

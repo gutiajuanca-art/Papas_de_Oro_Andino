@@ -14,11 +14,8 @@ export const ESTADO_CONFIG: Record<
 };
 
 export const SIGUIENTE_ESTADO: Partial<Record<EstadoPedido, EstadoPedido>> = {
-  pendiente:  'aceptado',
-  aceptado:   'en_proceso',
-  en_proceso: 'en_camino',
-  en_camino:  'pagado',
-  pagado:     'entregado',
+  pendiente: 'aceptado',
+  aceptado:  'entregado',
 };
 
 export const formatCurrency = (n: number) =>

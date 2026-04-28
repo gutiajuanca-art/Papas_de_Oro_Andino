@@ -13,11 +13,11 @@ import { usePedidosActivos } from '../../hooks/usePedidosActivos';
 import { playNuevoPedido } from '../../lib/sounds';
 
 const ESTADOS_FILTRO: { label: string; value: EstadoPedido | 'activos' }[] = [
-  { label: 'Activos',     value: 'activos'     },
-  { label: 'Pendiente',   value: 'pendiente'   },
-  { label: 'En camino',   value: 'en_camino'   },
-  { label: 'Entregados',  value: 'entregado'   },
-  { label: 'Cancelados',  value: 'cancelado'   },
+  { label: 'Activos',     value: 'activos'   },
+  { label: 'Pendiente',   value: 'pendiente' },
+  { label: 'Aceptado',    value: 'aceptado'  },
+  { label: 'Entregados',  value: 'entregado' },
+  { label: 'Cancelados',  value: 'cancelado' },
 ];
 
 export default function AdminPedidos() {
@@ -220,7 +220,6 @@ function PedidoAdminCard({
     ? `https://www.google.com/maps/dir/?api=1&origin=${FABRICA_LAT},${FABRICA_LNG}&destination=${pedido.cliente.lat},${pedido.cliente.lng}&travelmode=driving`
     : null;
 
-  const mostrarCobro = ['en_camino', 'pagado'].includes(pedido.estado);
 
   return (
     <div className={`rounded-2xl border overflow-hidden ${
@@ -274,16 +273,6 @@ function PedidoAdminCard({
               <span className="text-oro-400">{formatCurrency(pedido.total)}</span>
             </div>
           </div>
-
-          {/* Caja de cobro destacada */}
-          {mostrarCobro && (
-            <div className="bg-oro-500 rounded-xl px-4 py-3 flex items-center justify-between">
-              <span className="text-carbon-900 font-bold text-sm">💰 COBRAR AL CLIENTE</span>
-              <span className="text-carbon-900 font-display font-black text-2xl">
-                {formatCurrency(pedido.total)}
-              </span>
-            </div>
-          )}
 
           {/* Nota del cliente */}
           {pedido.notas && (
