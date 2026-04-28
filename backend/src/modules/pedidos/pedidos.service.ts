@@ -53,7 +53,7 @@ export class UpdateEstadoDto {
 
 const TRANSICIONES_VALIDAS: Record<EstadoPedido, EstadoPedido[]> = {
   pendiente:   ['aceptado', 'cancelado'],
-  aceptado:    ['en_proceso', 'cancelado'],
+  aceptado:    ['entregado', 'cancelado'],
   en_proceso:  ['en_camino', 'cancelado'],
   en_camino:   ['pagado'],
   pagado:      ['entregado'],

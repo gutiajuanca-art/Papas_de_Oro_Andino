@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { loginAdmin } from '../lib/api';
 import { aplicarTema } from '../lib/themes';
-import { sessionGet, sessionSet, sessionRemove } from '../lib/storage';
+import { sessionGet, sessionSet, sessionRemove, safeSet, safeRemove } from '../lib/storage';
 import toast from 'react-hot-toast';
 
 function decodeJwt(token: string): Record<string, any> {
@@ -30,6 +30,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
       const res = await loginAdmin(email, password);
       const token = res.data.access_token;
       sessionSet('admin_token', token);
+      safeSet('admin_token', token);
       set({ token });
       const payload = decodeJwt(token);
       if (payload.tema) aplicarTema(payload.tema);
@@ -49,6 +50,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
 
   logout: () => {
     sessionRemove('admin_token');
+    safeRemove('admin_token');
     set({ token: null });
   },
 }));

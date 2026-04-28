@@ -14,7 +14,6 @@ import {
 } from '../../lib/api';
 import { useCartStore, getItemPrecio, CartItem } from '../../hooks/useCartStore';
 import { formatCurrency } from '../../lib/helpers';
-import { sessionGet } from '../../lib/storage';
 
 type View = 'catalogo' | 'carrito';
 
@@ -59,7 +58,10 @@ export default function OrderPage() {
 
   useEffect(() => {
     if (!clienteId) return;
-    if (params.get('admin_preview') === 'true' && sessionGet('admin_token')) {
+    const adminPreview = params.get('admin_preview');
+    const adminToken   = localStorage.getItem('admin_token');
+    console.log('[admin_preview]', adminPreview, adminToken);
+    if (adminPreview === 'true' && adminToken) {
       setDniVerificado(true);
       return;
     }
