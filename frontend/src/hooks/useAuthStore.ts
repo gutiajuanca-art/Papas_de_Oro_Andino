@@ -31,6 +31,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
       const token = res.data.access_token;
       sessionSet('admin_token', token);
       safeSet('admin_token', token);
+      console.log('[auth] localStorage admin_token guardado:', !!localStorage.getItem('admin_token'));
       set({ token });
       const payload = decodeJwt(token);
       if (payload.tema) aplicarTema(payload.tema);
