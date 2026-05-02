@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  ShoppingCart, Plus, Minus, Trash2, ChevronRight,
-  Package, ClipboardList, Loader2, ArrowLeft, Sun, Moon,
+  Plus, Minus, Trash2, ChevronRight,
+  ClipboardList, Loader2, ArrowLeft, Sun, Moon,
 } from 'lucide-react';
 import { useDarkMode } from '../../hooks/useDarkMode';
 import { useDraggableFab } from '../../hooks/useDraggableFab';
@@ -221,8 +221,7 @@ export default function OrderPage() {
     <div className="min-h-dvh bg-carbon-900 flex flex-col max-w-lg mx-auto">
       {/* Header */}
       <header className="sticky top-0 z-20 bg-carbon-900/95 backdrop-blur border-b border-carbon-700 safe-top">
-        <div className="px-4 pt-4 pb-3">
-        <div className="flex items-center justify-between">
+        <div className="px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             {tenantConfig?.logo_url && (
               <img
@@ -244,49 +243,18 @@ export default function OrderPage() {
               </h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleTheme}
-              className="bg-carbon-800 p-2.5 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
-              aria-label="Cambiar tema"
-            >
-              {dark ? <Sun size={18} className="text-oro-400" /> : <Moon size={18} className="text-oro-400" />}
-            </button>
-            <button
-              onClick={() => setView(view === 'catalogo' ? 'carrito' : 'catalogo')}
-              className="relative bg-carbon-800 p-3 rounded-xl border border-carbon-700 active:scale-95 transition-transform"
-            >
-              {view === 'catalogo' ? <ShoppingCart size={20} className="text-oro-400" /> : <Package size={20} className="text-oro-400" />}
-              {count() > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-oro-500 text-carbon-900 text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                  {count()}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex gap-2 mt-3">
-          {(['catalogo', 'carrito'] as View[]).map((v) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${
-                view === v
-                  ? 'bg-oro-500 text-carbon-900'
-                  : 'bg-carbon-800 text-carbon-600'
-              }`}
-            >
-              {v === 'catalogo' ? '🛍 Catálogo' : `🛒 Carrito${count() > 0 ? ` (${count()})` : ''}`}
-            </button>
-          ))}
-        </div>
+          <button
+            onClick={toggleTheme}
+            className="bg-carbon-800 p-2.5 rounded-xl border border-carbon-700 active:scale-95 transition-transform flex-shrink-0"
+            aria-label="Cambiar tema"
+          >
+            {dark ? <Sun size={18} className="text-oro-400" /> : <Moon size={18} className="text-oro-400" />}
+          </button>
         </div>
       </header>
 
       {/* Content */}
-      <main className="flex-1 overflow-y-auto pb-32">
+      <main className={`flex-1 overflow-y-auto ${view === 'carrito' && items.length > 0 ? 'pb-72' : 'pb-24'}`}>
         {view === 'catalogo' ? (
           <div className="px-4 pt-4 space-y-6">
             {/* Chips de categoría */}
@@ -350,9 +318,9 @@ export default function OrderPage() {
                             ) : null}
                           </div>
                           {inCart ? (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               <button
-                                onClick={() => update(p.id, inCart.cantidad - 1)}
+                                onClick={() => update(p.id, inCart.cantidad - 10)}
                                 className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center active:scale-90 transition-transform"
                               >
                                 <Minus size={14} className="text-white" />
@@ -369,7 +337,7 @@ export default function OrderPage() {
                                 onClick={(e) => (e.target as HTMLInputElement).select()}
                               />
                               <button
-                                onClick={() => add(p)}
+                                onClick={() => update(p.id, inCart.cantidad + 10)}
                                 className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center active:scale-90 transition-transform"
                               >
                                 <Plus size={14} className="text-carbon-900" />
@@ -378,9 +346,10 @@ export default function OrderPage() {
                           ) : (
                             <button
                               onClick={() => add(p)}
-                              className="w-9 h-9 bg-oro-500/20 border border-oro-500/40 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                              className="flex items-center gap-1 bg-oro-500 text-carbon-900 font-bold text-sm px-3 py-2 rounded-xl active:scale-90 transition-transform"
                             >
-                              <Plus size={18} className="text-oro-400" />
+                              <Plus size={14} />
+                              Agregar
                             </button>
                           )}
                         </div>
@@ -445,7 +414,7 @@ export default function OrderPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button onClick={() => update(item.producto.id, item.cantidad - 1)} className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center">
+                        <button onClick={() => update(item.producto.id, item.cantidad - 10)} className="w-8 h-8 bg-carbon-700 rounded-lg flex items-center justify-center">
                           <Minus size={14} className="text-white" />
                         </button>
                         <input
@@ -459,7 +428,7 @@ export default function OrderPage() {
                           className="w-14 text-center text-white font-bold bg-carbon-700 rounded-lg border border-carbon-600 focus:border-oro-500 focus:outline-none py-1 text-sm"
                           onClick={(e) => (e.target as HTMLInputElement).select()}
                         />
-                        <button onClick={() => add(item.producto)} className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center">
+                        <button onClick={() => update(item.producto.id, item.cantidad + 10)} className="w-8 h-8 bg-oro-500 rounded-lg flex items-center justify-center">
                           <Plus size={14} className="text-carbon-900" />
                         </button>
                         <button onClick={() => remove(item.producto.id)} className="w-8 h-8 bg-red-500/10 rounded-lg flex items-center justify-center ml-1">
@@ -482,31 +451,48 @@ export default function OrderPage() {
         )}
       </main>
 
-      {/* Footer fijo con total y botón */}
-      {view === 'carrito' && items.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto bg-carbon-800 border-t border-carbon-700 px-4 pt-4 pb-6 safe-bottom">
-          <div className="bg-carbon-700 rounded-xl px-4 py-3 mb-3">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-carbon-500 text-xs">{items.length} producto{items.length > 1 ? 's' : ''} · {count()} unidades</p>
-              {ahorroTotal > 0 && (
-                <p className="text-green-400 text-xs font-semibold">Ahorro total: {formatCurrency(ahorroTotal)}</p>
-              )}
+      {/* Footer fijo: carrito (si aplica) + tabs de navegación */}
+      <div className="fixed bottom-0 left-0 right-0 max-w-lg mx-auto z-20 bg-carbon-900/95 backdrop-blur border-t border-carbon-700 safe-bottom">
+        {view === 'carrito' && items.length > 0 && (
+          <div className="px-4 pt-3 pb-2">
+            <div className="bg-carbon-700 rounded-xl px-4 py-3 mb-3">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-carbon-500 text-xs">{items.length} producto{items.length > 1 ? 's' : ''} · {count()} unidades</p>
+                {ahorroTotal > 0 && (
+                  <p className="text-green-400 text-xs font-semibold">Ahorro: {formatCurrency(ahorroTotal)}</p>
+                )}
+              </div>
+              <div className="flex items-baseline justify-between">
+                <p className="text-carbon-400 text-sm">💳 Total a pagar</p>
+                <p className="text-oro-400 font-display font-black text-3xl">{formatCurrency(total())}</p>
+              </div>
             </div>
-            <div className="flex items-baseline justify-between">
-              <p className="text-carbon-400 text-sm">💳 Total a pagar</p>
-              <p className="text-oro-400 font-display font-black text-3xl">{formatCurrency(total())}</p>
-            </div>
+            <button
+              onClick={handlePedido}
+              disabled={submitting}
+              className="btn-oro w-full flex items-center justify-center gap-2 text-base"
+            >
+              {submitting ? <Loader2 size={18} className="animate-spin" /> : <ChevronRight size={18} />}
+              {submitting ? 'Enviando pedido...' : 'Confirmar pedido'}
+            </button>
           </div>
-          <button
-            onClick={handlePedido}
-            disabled={submitting}
-            className="btn-oro w-full flex items-center justify-center gap-2 text-base"
-          >
-            {submitting ? <Loader2 size={18} className="animate-spin" /> : <ChevronRight size={18} />}
-            {submitting ? 'Enviando pedido...' : 'Confirmar pedido'}
-          </button>
+        )}
+        <div className="flex gap-2 px-4 py-2">
+          {(['catalogo', 'carrito'] as View[]).map((v) => (
+            <button
+              key={v}
+              onClick={() => setView(v)}
+              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${
+                view === v
+                  ? 'bg-oro-500 text-carbon-900'
+                  : 'bg-carbon-800 text-carbon-600'
+              }`}
+            >
+              {v === 'catalogo' ? '🛍 Catálogo' : `🛒 Carrito${count() > 0 ? ` (${count()})` : ''}`}
+            </button>
+          ))}
         </div>
-      )}
+      </div>
 
       {/* FAB arrastrable para ver mis pedidos */}
       {fab.mounted && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  MapPin, Clock, ChevronDown, ChevronUp,
+  MapPin, ChevronDown, ChevronUp,
   Navigation, RefreshCw, Wifi, WifiOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -206,7 +206,6 @@ function PedidoAdminCard({
   onCambiarEstado: (id: string, estado: EstadoPedido, extras?: any) => void;
 }) {
   const [expanded, setExpanded] = useState(pedido.estado === 'pendiente');
-  const [tiempo, setTiempo]     = useState<number>(30);
   const [nota, setNota]         = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
 
@@ -244,8 +243,8 @@ function PedidoAdminCard({
           <p className="text-white font-semibold mt-1.5 truncate">
             {pedido.cliente?.nombre || 'Cliente'}
           </p>
-          <p className="text-xs text-carbon-600 truncate flex items-center gap-1 mt-0.5">
-            <MapPin size={11} /> {pedido.cliente?.direccion}
+          <p className="text-sm text-carbon-400 truncate flex items-center gap-1 mt-0.5">
+            <MapPin size={12} className="text-oro-400 flex-shrink-0" /> {pedido.cliente?.direccion}
           </p>
         </div>
         <div className="text-right ml-3 flex-shrink-0">
@@ -260,6 +259,12 @@ function PedidoAdminCard({
 
       {expanded && (
         <div className="border-t border-carbon-700/50 px-4 pb-4 pt-3 space-y-4">
+          {/* Deuda */}
+          <div className="bg-oro-500/10 border border-oro-500/30 rounded-xl px-4 py-3 flex items-center justify-between">
+            <span className="text-oro-400 font-semibold text-sm">💰 Deuda</span>
+            <span className="text-oro-400 font-display font-black text-2xl">{formatCurrency(pedido.total)}</span>
+          </div>
+
           {/* Items */}
           <div className="space-y-1.5">
             {(pedido.items ?? []).map((item) => (
@@ -295,24 +300,6 @@ function PedidoAdminCard({
             </a>
           )}
 
-          {/* Tiempo estimado (solo al aceptar) */}
-          {pedido.estado === 'pendiente' && (
-            <div className="flex items-center gap-3">
-              <Clock size={16} className="text-carbon-600 flex-shrink-0" />
-              <div className="flex-1">
-                <label className="text-xs text-carbon-600 block mb-1">Tiempo estimado (min)</label>
-                <input
-                  type="number"
-                  value={tiempo}
-                  onChange={(e) => setTiempo(Number(e.target.value))}
-                  className="input py-2 text-sm w-24"
-                  min={5}
-                  max={120}
-                />
-              </div>
-            </div>
-          )}
-
           {/* Nota admin */}
           {siguiente && (
             <div>
@@ -331,7 +318,6 @@ function PedidoAdminCard({
             {siguiente && (
               <button
                 onClick={() => onCambiarEstado(pedido.id, siguiente, {
-                  tiempo_estimado: pedido.estado === 'pendiente' ? tiempo : undefined,
                   notas_admin: nota || undefined,
                 })}
                 disabled={updating}
