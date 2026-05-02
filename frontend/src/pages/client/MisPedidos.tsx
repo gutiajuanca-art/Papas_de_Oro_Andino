@@ -78,6 +78,24 @@ export default function MisPedidos() {
       </header>
 
       <main className="px-4 pt-4 space-y-4 pb-12">
+        {/* Banner deuda pendiente */}
+        {(() => {
+          const totalDeudaPendiente = [activo, ...historial]
+            .filter((p): p is Pedido => p !== null && (p.deuda ?? 0) > 0)
+            .reduce((sum, p) => sum + (p.deuda ?? 0), 0);
+          return totalDeudaPendiente > 0 ? (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4 flex items-center justify-between">
+              <div>
+                <p className="text-red-400 font-semibold text-sm">Saldo pendiente</p>
+                <p className="text-red-300/70 text-xs mt-0.5">Comunícate con el vendedor</p>
+              </div>
+              <span className="text-red-400 font-display font-black text-xl">
+                {formatCurrency(totalDeudaPendiente)}
+              </span>
+            </div>
+          ) : null;
+        })()}
+
         {/* Banner pedido aceptado */}
         {activo?.estado === 'aceptado' && (
           <div className="bg-blue-500/10 border border-blue-500/30 rounded-2xl p-4 text-center">
@@ -180,6 +198,20 @@ function PedidoCard({ pedido, destacado }: { pedido: Pedido; destacado?: boolean
             <span className="text-carbon-600 font-medium">Total</span>
             <span className="text-oro-400 font-bold">{formatCurrency(pedido.total)}</span>
           </div>
+
+          {(pedido.monto_pagado ?? 0) > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-emerald-400">Pagado</span>
+              <span className="text-emerald-400 font-medium">{formatCurrency(pedido.monto_pagado)}</span>
+            </div>
+          )}
+
+          {(pedido.deuda ?? 0) > 0 && (
+            <div className="flex justify-between text-sm border-t border-carbon-700 pt-2">
+              <span className="text-red-400 font-medium">Saldo pendiente</span>
+              <span className="text-red-400 font-bold">{formatCurrency(pedido.deuda)}</span>
+            </div>
+          )}
 
           {pedido.notas_admin && (
             <div className="bg-carbon-700 rounded-xl px-3 py-2 mt-1">

@@ -204,6 +204,45 @@ export class ClientesService {
     };
   }
 
+  async getDeuda(clienteId: string) {
+    const pedidosConDeuda = await this.prisma.pedido.findMany({
+      where: {
+        cliente_id: clienteId,
+        deuda: { gt: 0 },
+        estado: { notIn: ['cancelado'] },
+      },
+      select: {
+        id:           true,
+        total:        true,
+        monto_pagado: true,
+        deuda:        true,
+        estado:       true,
+        createdAt:    true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const totalDeuda = pedidosConDeuda.reduce((sum, p) => sum + p.deuda, 0);
+
+    return {
+      total_deuda:     Math.round(totalDeuda * 100) / 100,
+      cantidad_deudas: pedidosConDeuda.length,
+      pedidos:         pedidosConDeuda,
+    };
+  }
+
+  async getHistorialPagos(clienteId: string) {
+    return this.prisma.pagoCliente.findMany({
+      where:   { cliente_id: clienteId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        pedido: {
+          select: { id: true, total: true, estado: true, createdAt: true },
+        },
+      },
+    });
+  }
+
   calcularPrecio(precioBase: number, margen: number): number {
     return Math.round(precioBase * (1 + margen) * 100) / 100;
   }

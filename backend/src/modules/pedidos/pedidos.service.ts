@@ -51,6 +51,16 @@ export class UpdateEstadoDto {
   notas_admin?: string;
 }
 
+export class RegistrarPagoDto {
+  @IsNumber()
+  @Min(0.01)
+  monto: number;
+
+  @IsOptional()
+  @IsString()
+  concepto?: string;
+}
+
 const TRANSICIONES_VALIDAS: Record<EstadoPedido, EstadoPedido[]> = {
   pendiente:   ['aceptado', 'cancelado'],
   aceptado:    ['entregado', 'cancelado'],
@@ -185,11 +195,13 @@ export class PedidosService {
     const pedido = await this.prisma.$transaction(async (tx) => {
       const nuevoPedido = await tx.pedido.create({
         data: {
-          cliente_id: dto.cliente_id,
-          tenant_id:  cliente.tenant_id,
+          cliente_id:   dto.cliente_id,
+          tenant_id:    cliente.tenant_id,
           total,
-          notas: dto.notas,
-          items: { create: itemsData },
+          monto_pagado: 0,
+          deuda:        total,
+          notas:        dto.notas,
+          items:        { create: itemsData },
         },
         include: {
           cliente: true,
@@ -234,6 +246,51 @@ export class PedidosService {
         cliente: true,
         items: { include: { producto: true } },
       },
+    });
+
+    this.gateway.emitPedidoActualizado(pedidoActualizado);
+    return pedidoActualizado;
+  }
+
+  // ── Registrar pago parcial o total ────────────────────────
+  async registrarPago(id: string, dto: RegistrarPagoDto) {
+    const pedido = await this.findOne(id);
+
+    if (pedido.estado === 'cancelado') {
+      throw new BadRequestException('No se puede registrar un pago en un pedido cancelado');
+    }
+
+    const nuevo_monto_pagado = Math.round((pedido.monto_pagado + dto.monto) * 100) / 100;
+    const nueva_deuda        = Math.max(0, Math.round((pedido.total - nuevo_monto_pagado) * 100) / 100);
+
+    const ESTADOS_PAGABLES: EstadoPedido[] = ['pendiente', 'aceptado', 'en_proceso', 'en_camino'];
+    const nuevoEstado: EstadoPedido =
+      nueva_deuda <= 0 && ESTADOS_PAGABLES.includes(pedido.estado)
+        ? 'pagado'
+        : pedido.estado;
+
+    const pedidoActualizado = await this.prisma.$transaction(async (tx) => {
+      await tx.pagoCliente.create({
+        data: {
+          cliente_id: pedido.cliente_id,
+          pedido_id:  pedido.id,
+          monto:      dto.monto,
+          concepto:   dto.concepto,
+        },
+      });
+
+      return tx.pedido.update({
+        where: { id },
+        data: {
+          monto_pagado: nuevo_monto_pagado,
+          deuda:        nueva_deuda,
+          estado:       nuevoEstado,
+        },
+        include: {
+          cliente: true,
+          items: { include: { producto: true } },
+        },
+      });
     });
 
     this.gateway.emitPedidoActualizado(pedidoActualizado);

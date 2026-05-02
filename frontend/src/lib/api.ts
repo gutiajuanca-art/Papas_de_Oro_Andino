@@ -83,6 +83,8 @@ export interface Pedido {
   cliente_id: string;
   estado: EstadoPedido;
   total: number;
+  monto_pagado: number;
+  deuda: number;
   tiempo_estimado?: number;
   notas?: string;
   notas_admin?: string;
@@ -90,6 +92,34 @@ export interface Pedido {
   updatedAt: string;
   cliente?: Cliente;
   items: PedidoItem[];
+}
+
+export interface PagoCliente {
+  id: string;
+  cliente_id: string;
+  pedido_id: string | null;
+  monto: number;
+  concepto?: string;
+  createdAt: string;
+  pedido?: {
+    id: string;
+    total: number;
+    estado: EstadoPedido;
+    createdAt: string;
+  };
+}
+
+export interface DeudaCliente {
+  total_deuda: number;
+  cantidad_deudas: number;
+  pedidos: {
+    id: string;
+    total: number;
+    monto_pagado: number;
+    deuda: number;
+    estado: EstadoPedido;
+    createdAt: string;
+  }[];
 }
 
 // ── Funciones de API ──────────────────────────────────────────
@@ -209,3 +239,10 @@ export const actualizarEstado = (
   estado: EstadoPedido,
   extras?: { tiempo_estimado?: number; notas_admin?: string },
 ) => api.patch<Pedido>(`/pedidos/${id}/estado`, { estado, ...extras });
+export const registrarPago = (pedidoId: string, monto: number, concepto?: string) =>
+  api.patch<Pedido>(`/pedidos/${pedidoId}/registrar-pago`, { monto, concepto });
+
+export const getDeudaCliente = (id: string) =>
+  api.get<DeudaCliente>(`/clientes/${id}/deuda`);
+export const getHistorialPagos = (id: string) =>
+  api.get<PagoCliente[]>(`/clientes/${id}/historial-pagos`);

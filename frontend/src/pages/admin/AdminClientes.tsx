@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Plus, MapPin, QrCode, Navigation, Pencil, Trash2, Loader2, X, Check, Target } from 'lucide-react';
+import { Plus, MapPin, QrCode, Navigation, Pencil, Trash2, Loader2, X, Check, Target, ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   getClientes, createCliente, updateCliente, deleteCliente,
-  Cliente,
+  getDeudaCliente, getHistorialPagos,
+  Cliente, DeudaCliente, PagoCliente,
 } from '../../lib/api';
+import { formatCurrency, formatDate } from '../../lib/helpers';
 
 export default function AdminClientes() {
   const [clientes, setClientes]   = useState<Cliente[]>([]);
@@ -14,6 +16,14 @@ export default function AdminClientes() {
   const [selected, setSelected]   = useState<Cliente | null>(null);
   const [page, setPage]           = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+
+  const [deudas, setDeudas]               = useState<Record<string, number>>({});
+  const [detalleCliente, setDetalleCliente] = useState<{
+    cliente: Cliente;
+    deuda: DeudaCliente | null;
+    historial: PagoCliente[];
+  } | null>(null);
+  const [loadingDetalle, setLoadingDetalle] = useState(false);
 
   const cargar = async (p = 1) => {
     try {
@@ -27,6 +37,25 @@ export default function AdminClientes() {
 
   useEffect(() => { cargar(page); }, [page]);
   useEffect(() => { setPage(1); }, []);
+
+  const abrirDetalle = async (c: Cliente) => {
+    setDetalleCliente({ cliente: c, deuda: null, historial: [] });
+    setLoadingDetalle(true);
+    try {
+      const [deudaRes, historialRes] = await Promise.all([
+        getDeudaCliente(c.id),
+        getHistorialPagos(c.id),
+      ]);
+      setDetalleCliente({ cliente: c, deuda: deudaRes.data, historial: historialRes.data });
+      if (deudaRes.data.total_deuda > 0) {
+        setDeudas((prev) => ({ ...prev, [c.id]: deudaRes.data.total_deuda }));
+      }
+    } catch {
+      toast.error('Error cargando información de deuda');
+    } finally {
+      setLoadingDetalle(false);
+    }
+  };
 
   const handleDelete = async (id: string) => {
     if (!confirm('¿Desactivar este cliente?')) return;
@@ -55,7 +84,11 @@ export default function AdminClientes() {
         <>
         <div className="space-y-3 pb-2">
           {(clientes ?? []).map((c) => (
-            <div key={c.id} className="card">
+            <div
+              key={c.id}
+              className="card cursor-pointer active:scale-[0.99] transition-transform"
+              onClick={() => abrirDetalle(c)}
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-white">{c.nombre}</p>
@@ -65,7 +98,7 @@ export default function AdminClientes() {
                   {c.telefono && (
                     <p className="text-xs text-carbon-600 mt-0.5">📞 {c.telefono}</p>
                   )}
-                  <div className="flex items-center gap-3 mt-2">
+                  <div className="flex items-center gap-2 flex-wrap mt-2">
                     <span className="badge bg-oro-500/10 text-oro-400">
                       Margen {Math.round(c.margen * 100)}%
                     </span>
@@ -74,9 +107,14 @@ export default function AdminClientes() {
                         📍 GPS
                       </span>
                     )}
+                    {(deudas[c.id] ?? 0) > 0 && (
+                      <span className="badge bg-red-500/15 text-red-400 border border-red-500/20">
+                        Debe {formatCurrency(deudas[c.id])}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="flex gap-1.5 flex-shrink-0">
+                <div className="flex gap-1.5 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => { setSelected(c); setModal('qr'); }}
                     className="w-9 h-9 bg-carbon-700 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
@@ -163,6 +201,139 @@ export default function AdminClientes() {
       {modal === 'qr' && selected && (
         <QRModal cliente={selected} onClose={() => setModal(null)} />
       )}
+
+      {/* Modal Detalle Cliente */}
+      {detalleCliente && (
+        <DetalleClienteModal
+          data={detalleCliente}
+          loading={loadingDetalle}
+          onClose={() => setDetalleCliente(null)}
+          onEditClick={() => {
+            setSelected(detalleCliente.cliente);
+            setModal('editar');
+            setDetalleCliente(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Modal detalle cliente con deuda ───────────────────────────
+function DetalleClienteModal({
+  data,
+  loading,
+  onClose,
+  onEditClick,
+}: {
+  data: { cliente: Cliente; deuda: DeudaCliente | null; historial: PagoCliente[] };
+  loading: boolean;
+  onClose: () => void;
+  onEditClick: () => void;
+}) {
+  const { cliente, deuda, historial } = data;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-carbon-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-carbon-700 max-h-[90dvh] overflow-y-auto">
+        <div className="sticky top-0 bg-carbon-800 px-5 pt-5 pb-4 border-b border-carbon-700 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button onClick={onClose} className="text-carbon-600">
+              <ChevronLeft size={20} />
+            </button>
+            <h3 className="font-display font-bold text-white text-lg truncate">{cliente.nombre}</h3>
+          </div>
+          <button onClick={onClose} className="text-carbon-600"><X size={20} /></button>
+        </div>
+
+        <div className="px-5 py-4 space-y-4">
+          {/* Info básica */}
+          <div className="space-y-1">
+            <p className="text-xs text-carbon-600 flex items-center gap-1"><MapPin size={11} /> {cliente.direccion}</p>
+            {cliente.telefono && <p className="text-xs text-carbon-600">📞 {cliente.telefono}</p>}
+          </div>
+
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 size={24} className="animate-spin text-oro-500" />
+            </div>
+          ) : (
+            <>
+              {/* Resumen deuda */}
+              {deuda && deuda.total_deuda > 0 ? (
+                <div className="bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+                  <p className="text-xs text-red-400/70 font-semibold uppercase tracking-wider mb-1">Deuda total pendiente</p>
+                  <p className="text-red-400 font-display font-black text-3xl">{formatCurrency(deuda.total_deuda)}</p>
+                  <p className="text-xs text-red-400/60 mt-1">{deuda.cantidad_deudas} pedido{deuda.cantidad_deudas !== 1 ? 's' : ''} con saldo</p>
+                </div>
+              ) : (
+                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-4 py-3 flex items-center gap-3">
+                  <span className="text-2xl">✅</span>
+                  <div>
+                    <p className="text-emerald-400 font-semibold text-sm">Sin deuda pendiente</p>
+                    <p className="text-xs text-emerald-400/60">Todos los pedidos están saldados</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Pedidos con deuda */}
+              {deuda && deuda.pedidos.length > 0 && (
+                <div>
+                  <p className="text-xs font-mono text-carbon-600 uppercase tracking-wider mb-2">Pedidos con saldo</p>
+                  <div className="space-y-2">
+                    {deuda.pedidos.map((p) => (
+                      <div key={p.id} className="bg-carbon-700/50 rounded-xl px-3 py-2.5 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-mono text-carbon-600">#{p.id.slice(0, 8).toUpperCase()}</p>
+                          <p className="text-xs text-carbon-400 mt-0.5">{formatDate(p.createdAt)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-red-400 font-bold text-sm">{formatCurrency(p.deuda)}</p>
+                          <p className="text-xs text-carbon-600">de {formatCurrency(p.total)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Historial de pagos */}
+              {historial.length > 0 && (
+                <div>
+                  <p className="text-xs font-mono text-carbon-600 uppercase tracking-wider mb-2">Historial de pagos</p>
+                  <div className="space-y-2">
+                    {historial.map((pago) => (
+                      <div key={pago.id} className="bg-carbon-700/50 rounded-xl px-3 py-2.5 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs text-carbon-400">{pago.concepto || 'Pago registrado'}</p>
+                          {pago.pedido && (
+                            <p className="text-xs font-mono text-carbon-600 mt-0.5">
+                              Pedido #{pago.pedido.id.slice(0, 8).toUpperCase()}
+                            </p>
+                          )}
+                          <p className="text-xs text-carbon-600 mt-0.5">{formatDate(pago.createdAt)}</p>
+                        </div>
+                        <p className="text-emerald-400 font-bold text-sm">{formatCurrency(pago.monto)}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {historial.length === 0 && (!deuda || deuda.total_deuda === 0) && (
+                <p className="text-xs text-carbon-600 text-center py-2">Sin historial de pagos</p>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="px-5 pb-6 flex gap-3">
+          <button onClick={onClose} className="btn-ghost flex-1">Cerrar</button>
+          <button onClick={onEditClick} className="btn-oro flex-1 flex items-center justify-center gap-2">
+            <Pencil size={15} /> Editar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

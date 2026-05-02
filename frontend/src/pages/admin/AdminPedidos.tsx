@@ -4,7 +4,7 @@ import {
   Navigation, RefreshCw, Wifi, WifiOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getPedidos, actualizarEstado, Pedido, EstadoPedido } from '../../lib/api';
+import { getPedidos, actualizarEstado, registrarPago, getDeudaCliente, Pedido, EstadoPedido } from '../../lib/api';
 import { ESTADO_CONFIG, SIGUIENTE_ESTADO, formatCurrency, formatDate } from '../../lib/helpers';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { useAdminSocket } from '../../hooks/useSocket';
@@ -65,6 +65,17 @@ export default function AdminPedidos() {
         increment();
       }
       setConnected(true);
+      // Alerta si el cliente tiene deuda pendiente
+      if (pedido.cliente_id) {
+        getDeudaCliente(pedido.cliente_id).then((res) => {
+          if (res.data.total_deuda > 0) {
+            toast('⚠️ Este cliente tiene una deuda pendiente de ' + formatCurrency(res.data.total_deuda), {
+              duration: 8000,
+              style: { background: '#7f1d1d', color: '#fca5a5', border: '1px solid #f87171' },
+            });
+          }
+        }).catch(() => {});
+      }
     },
     // pedido-actualizado
     (pedido) => {
@@ -165,6 +176,11 @@ export default function AdminPedidos() {
                 pedido={p}
                 updating={updatingId === p.id}
                 onCambiarEstado={cambiarEstado}
+                onPagoRegistrado={(pedidoActualizado) => {
+                  setPedidos((prev) =>
+                    prev.map((x) => (x.id === pedidoActualizado.id ? pedidoActualizado : x))
+                  );
+                }}
               />
             ))}
           </div>
@@ -200,14 +216,19 @@ function PedidoAdminCard({
   pedido,
   updating,
   onCambiarEstado,
+  onPagoRegistrado,
 }: {
   pedido: Pedido;
   updating: boolean;
   onCambiarEstado: (id: string, estado: EstadoPedido, extras?: any) => void;
+  onPagoRegistrado: (pedidoActualizado: Pedido) => void;
 }) {
-  const [expanded, setExpanded] = useState(pedido.estado === 'pendiente');
-  const [nota, setNota]         = useState('');
+  const [expanded, setExpanded]           = useState(pedido.estado === 'pendiente');
+  const [nota, setNota]                   = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [pagoModal, setPagoModal]         = useState(false);
+  const [montoPago, setMontoPago]         = useState('');
+  const [registrando, setRegistrando]     = useState(false);
 
   const cfg = ESTADO_CONFIG[pedido.estado];
   const siguiente = SIGUIENTE_ESTADO[pedido.estado];
@@ -259,11 +280,94 @@ function PedidoAdminCard({
 
       {expanded && (
         <div className="border-t border-carbon-700/50 px-4 pb-4 pt-3 space-y-4">
-          {/* Deuda */}
-          <div className="bg-oro-500/10 border border-oro-500/30 rounded-xl px-4 py-3 flex items-center justify-between">
-            <span className="text-oro-400 font-semibold text-sm">💰 Deuda por Cobrar</span>
-            <span className="text-oro-400 font-display font-black text-2xl">{formatCurrency(pedido.total)}</span>
+          {/* Resumen de pago */}
+          <div className="bg-carbon-700/50 border border-carbon-700 rounded-xl px-4 py-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-carbon-400 text-xs font-semibold uppercase tracking-wider">Resumen de pago</span>
+              <span className="text-carbon-400 text-xs">Total: {formatCurrency(pedido.total)}</span>
+            </div>
+            {(pedido.monto_pagado ?? 0) > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-emerald-400 text-sm font-medium">Pagado</span>
+                <span className="text-emerald-400 font-bold">{formatCurrency(pedido.monto_pagado)}</span>
+              </div>
+            )}
+            {(pedido.deuda ?? pedido.total) > 0 ? (
+              <div className="flex items-center justify-between">
+                <span className="text-red-400 text-sm font-medium">Debe</span>
+                <span className="text-red-400 font-display font-black text-xl">{formatCurrency(pedido.deuda ?? pedido.total)}</span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between">
+                <span className="text-emerald-400 text-sm font-medium">Saldado</span>
+                <span className="text-emerald-400 text-sm">Sin deuda pendiente</span>
+              </div>
+            )}
           </div>
+
+          {/* Botón registrar pago */}
+          {!['entregado', 'cancelado'].includes(pedido.estado) && (
+            <button
+              onClick={() => { setPagoModal(true); setMontoPago(''); }}
+              className="w-full flex items-center justify-center gap-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 px-4 py-2.5 rounded-xl text-sm font-medium active:scale-95 transition-transform"
+            >
+              💵 Registrar pago
+            </button>
+          )}
+
+          {/* Modal pago inline */}
+          {pagoModal && (
+            <div className="bg-carbon-700 border border-carbon-600 rounded-xl p-4 space-y-3">
+              <p className="text-white font-semibold text-sm">Registrar pago</p>
+              <div className="space-y-1">
+                <label className="text-xs text-carbon-400">¿Cuánto pagó? (S/)</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={montoPago}
+                  onChange={(e) => setMontoPago(e.target.value)}
+                  placeholder="0.00"
+                  className="input text-sm"
+                />
+              </div>
+              {(pedido.deuda ?? pedido.total) > 0 && (
+                <button
+                  onClick={() => setMontoPago((pedido.deuda ?? pedido.total).toFixed(2))}
+                  className="w-full text-xs text-emerald-400 border border-emerald-500/30 rounded-lg px-3 py-1.5 bg-emerald-500/5 active:scale-95 transition-transform"
+                >
+                  Pago completo ({formatCurrency(pedido.deuda ?? pedido.total)})
+                </button>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPagoModal(false)}
+                  className="btn-ghost flex-1 text-sm py-2"
+                >
+                  Cancelar
+                </button>
+                <button
+                  disabled={registrando || !montoPago || Number(montoPago) <= 0}
+                  onClick={async () => {
+                    setRegistrando(true);
+                    try {
+                      const res = await registrarPago(pedido.id, Number(montoPago));
+                      onPagoRegistrado(res.data);
+                      setPagoModal(false);
+                      toast.success(`Pago de ${formatCurrency(Number(montoPago))} registrado`);
+                    } catch (e: any) {
+                      toast.error(e.response?.data?.message || 'Error al registrar pago');
+                    } finally {
+                      setRegistrando(false);
+                    }
+                  }}
+                  className="btn-oro flex-1 text-sm py-2 flex items-center justify-center gap-2"
+                >
+                  {registrando ? '...' : 'Registrar'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Items */}
           <div className="space-y-1.5">

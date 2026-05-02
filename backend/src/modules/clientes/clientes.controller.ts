@@ -57,6 +57,18 @@ export class ClientesController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get(':id/deuda')
+  getDeuda(@Param('id') id: string) {
+    return this.clientesService.getDeuda(id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/historial-pagos')
+  getHistorialPagos(@Param('id') id: string) {
+    return this.clientesService.getHistorialPagos(id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post()
   create(@Body() dto: CreateClienteDto, @CurrentTenant() tenantId: string) {
     return this.clientesService.create(dto, tenantId);

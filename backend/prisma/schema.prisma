@@ -42,8 +42,9 @@ model Cliente {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt      @map("updated_at")
 
-  tenant    Tenant?  @relation(fields: [tenant_id], references: [id])
+  tenant    Tenant?       @relation(fields: [tenant_id], references: [id])
   pedidos   Pedido[]
+  pagos     PagoCliente[]
 
   @@index([tenant_id])
   @@map("clientes")
@@ -78,14 +79,17 @@ model Pedido {
   cliente_id       String
   estado           EstadoPedido @default(pendiente)
   total            Float
+  monto_pagado     Float        @default(0)
+  deuda            Float        @default(0)
   tiempo_estimado  Int?
   notas            String?
   notas_admin      String?
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt      @map("updated_at")
 
-  cliente  Cliente      @relation(fields: [cliente_id], references: [id])
+  cliente  Cliente       @relation(fields: [cliente_id], references: [id])
   items    PedidoItem[]
+  pagos    PagoCliente[]
 
   @@index([tenant_id])
   @@index([cliente_id, createdAt(sort: Desc)])
@@ -106,6 +110,22 @@ model PedidoItem {
   producto Producto @relation(fields: [producto_id], references: [id])
 
   @@map("pedido_items")
+}
+
+model PagoCliente {
+  id         String   @id @default(uuid())
+  cliente_id String
+  pedido_id  String?
+  monto      Float
+  concepto   String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  cliente    Cliente  @relation(fields: [cliente_id], references: [id])
+  pedido     Pedido?  @relation(fields: [pedido_id], references: [id])
+
+  @@index([cliente_id, createdAt(sort: Desc)])
+  @@index([pedido_id])
+  @@map("pagos_clientes")
 }
 
 model Tenant {

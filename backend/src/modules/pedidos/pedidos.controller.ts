@@ -3,7 +3,7 @@ import {
   Body, UseGuards, Query,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { PedidosService, CreatePedidoDto, UpdateEstadoDto } from './pedidos.service';
+import { PedidosService, CreatePedidoDto, UpdateEstadoDto, RegistrarPagoDto } from './pedidos.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { EstadoPedido } from '@prisma/client';
@@ -48,5 +48,11 @@ export class PedidosController {
   @Patch(':id/estado')
   actualizarEstado(@Param('id') id: string, @Body() dto: UpdateEstadoDto) {
     return this.pedidosService.actualizarEstado(id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/registrar-pago')
+  registrarPago(@Param('id') id: string, @Body() dto: RegistrarPagoDto) {
+    return this.pedidosService.registrarPago(id, dto);
   }
 }
