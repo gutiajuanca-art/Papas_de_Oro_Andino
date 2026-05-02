@@ -261,7 +261,7 @@ function PedidoAdminCard({
         <div className="border-t border-carbon-700/50 px-4 pb-4 pt-3 space-y-4">
           {/* Deuda */}
           <div className="bg-oro-500/10 border border-oro-500/30 rounded-xl px-4 py-3 flex items-center justify-between">
-            <span className="text-oro-400 font-semibold text-sm">💰 Deuda</span>
+            <span className="text-oro-400 font-semibold text-sm">💰 Deuda por Cobrar</span>
             <span className="text-oro-400 font-display font-black text-2xl">{formatCurrency(pedido.total)}</span>
           </div>
 
