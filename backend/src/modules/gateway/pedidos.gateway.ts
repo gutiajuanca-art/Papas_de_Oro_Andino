@@ -8,9 +8,20 @@ import {
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 
+const ALLOWED_ORIGINS = [
+  'https://papas.rodosys.com',
+  'https://papasdeoroandino.rodosys.com',
+  'http://localhost',
+  'http://localhost:5173',
+  'http://localhost:3001',
+];
+
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: { origin: ALLOWED_ORIGINS, credentials: true },
   namespace: '/pedidos',
+  pingInterval: 25000,
+  pingTimeout: 10000,
+  transports: ['websocket', 'polling'],
 })
 export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server;
@@ -21,6 +32,11 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
     const token =
       (client.handshake.auth?.token as string) ||
       (client.handshake.query?.token as string);
+
+    // Sin token → cliente QR anónimo, permitido
+    if (!token) return;
+
+    // Con token → debe ser válido; si no, desconectar
     try {
       const payload = this.jwtService.verify(token, {
         secret: process.env.JWT_SECRET || 'dev_secret',
@@ -28,7 +44,7 @@ export class PedidosGateway implements OnGatewayConnection, OnGatewayDisconnect 
       client.data.user = payload;
       if (payload.rol === 'admin') client.join('admin');
     } catch {
-      // Clientes sin token también se conectan para recibir updates de su pedido
+      client.disconnect(true);
     }
   }
 

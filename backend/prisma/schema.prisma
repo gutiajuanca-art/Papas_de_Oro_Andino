@@ -95,6 +95,7 @@ model Pedido {
   @@index([cliente_id, createdAt(sort: Desc)])
   @@index([estado])
   @@index([createdAt(sort: Desc)])
+  @@index([tenant_id, estado, createdAt(sort: Desc)])
   @@map("pedidos")
 }
 
@@ -109,6 +110,8 @@ model PedidoItem {
   pedido   Pedido   @relation(fields: [pedido_id], references: [id])
   producto Producto @relation(fields: [producto_id], references: [id])
 
+  @@index([pedido_id])
+  @@index([producto_id])
   @@map("pedido_items")
 }
 
@@ -158,6 +161,7 @@ model Categoria {
 
   tenant Tenant? @relation(fields: [tenant_id], references: [id])
 
+  @@index([tenant_id])
   @@map("categorias")
 }
 

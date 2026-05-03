@@ -1,5 +1,7 @@
 // ── clientes.service.ts ───────────────────────────────────────
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException, Inject } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { IsString, IsOptional, IsNumber, IsBoolean, Min, Max } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as QRCode from 'qrcode';
@@ -86,9 +88,16 @@ export class UpdateClienteDto {
   dni?: string;
 }
 
+const CLIENTE_PUBLIC_TTL = 300_000; // 5 min — nombre/dirección/margen cambian raramente
+
 @Injectable()
 export class ClientesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
+  ) {}
+
+  private clientePublicKey(id: string) { return `cliente:public:${id}`; }
 
   async findAll(tenantId: string, page = 1, limit = 20) {
     const skip = (page - 1) * limit;
@@ -126,6 +135,10 @@ export class ClientesService {
 
   // Acceso público por client_id (para QR)
   async findByIdPublic(id: string) {
+    const key = this.clientePublicKey(id);
+    const cached = await this.cacheManager.get<any>(key);
+    if (cached) return cached;
+
     const cliente = await this.prisma.cliente.findUnique({
       where: { id, activo: true },
       select: {
@@ -139,6 +152,7 @@ export class ClientesService {
     });
 
     if (!cliente) throw new NotFoundException('Cliente no encontrado');
+    await this.cacheManager.set(key, cliente, CLIENTE_PUBLIC_TTL);
     return cliente;
   }
 
@@ -164,18 +178,19 @@ export class ClientesService {
 
   async update(id: string, dto: UpdateClienteDto) {
     await this.findOne(id);
-    return this.prisma.cliente.update({
-      where: { id },
-      data: dto,
-    });
+    const updated = await this.prisma.cliente.update({ where: { id }, data: dto });
+    await this.cacheManager.del(this.clientePublicKey(id));
+    return updated;
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    return this.prisma.cliente.update({
+    const updated = await this.prisma.cliente.update({
       where: { id },
       data: { activo: false },
     });
+    await this.cacheManager.del(this.clientePublicKey(id));
+    return updated;
   }
 
   async generarQR(id: string): Promise<{ qr_url: string; qr_image: string }> {
@@ -219,6 +234,7 @@ export class ClientesService {
         estado:       true,
         createdAt:    true,
       },
+      take: 100,
       orderBy: { createdAt: 'desc' },
     });
 
@@ -234,6 +250,7 @@ export class ClientesService {
   async getHistorialPagos(clienteId: string) {
     return this.prisma.pagoCliente.findMany({
       where:   { cliente_id: clienteId },
+      take:    50,
       orderBy: { createdAt: 'desc' },
       include: {
         pedido: {

@@ -6,6 +6,8 @@ import {
   forwardRef,
   Inject,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import {
   IsString, IsArray, IsNumber, IsOptional,
   ValidateNested, IsInt, Min,
@@ -61,6 +63,9 @@ export class RegistrarPagoDto {
   concepto?: string;
 }
 
+const PEDIDO_CLIENTE_TTL    = 20_000; // 20s — estado puede cambiar mientras el cliente espera
+const PEDIDOS_PENDIENTES_TTL = 20_000; // 20s — panel admin; WebSocket notifica cambios en tiempo real
+
 const TRANSICIONES_VALIDAS: Record<EstadoPedido, EstadoPedido[]> = {
   pendiente:   ['aceptado', 'cancelado'],
   aceptado:    ['entregado', 'cancelado'],
@@ -77,10 +82,25 @@ export class PedidosService {
     private prisma: PrismaService,
     @Inject(forwardRef(() => PedidosGateway))
     private gateway: PedidosGateway,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
+
+  private pedidoClienteKey(clienteId: string)   { return `pedido:cliente:${clienteId}`; }
+  private pedidosPendientesKey(tenantId: string) { return `pedidos:pendientes:${tenantId}`; }
+
+  private async invalidarCachePedido(clienteId: string, tenantId: string | null) {
+    await Promise.all([
+      this.cacheManager.del(this.pedidoClienteKey(clienteId)),
+      this.cacheManager.del(this.pedidosPendientesKey(tenantId ?? '')),
+    ]);
+  }
 
   // ── Pedidos del cliente (últimos 5 + activo) ───────────────
   async findByCliente(clienteId: string) {
+    const key = this.pedidoClienteKey(clienteId);
+    const cached = await this.cacheManager.get<{ activo: any; historial: any[] }>(key);
+    if (cached) return cached;
+
     const [activo, historial] = await Promise.all([
       this.prisma.pedido.findFirst({
         where: {
@@ -101,7 +121,9 @@ export class PedidosService {
       }),
     ]);
 
-    return { activo, historial };
+    const result = { activo, historial };
+    await this.cacheManager.set(key, result, PEDIDO_CLIENTE_TTL);
+    return result;
   }
 
   // ── Todos los pedidos (admin) ──────────────────────────────
@@ -219,6 +241,7 @@ export class PedidosService {
       return nuevoPedido;
     });
 
+    await this.invalidarCachePedido(pedido.cliente_id, pedido.tenant_id);
     this.gateway.emitNuevoPedido(pedido);
     return pedido;
   }
@@ -248,6 +271,7 @@ export class PedidosService {
       },
     });
 
+    await this.invalidarCachePedido(pedidoActualizado.cliente_id, pedidoActualizado.tenant_id);
     this.gateway.emitPedidoActualizado(pedidoActualizado);
     return pedidoActualizado;
   }
@@ -293,17 +317,23 @@ export class PedidosService {
       });
     });
 
+    await this.invalidarCachePedido(pedidoActualizado.cliente_id, pedidoActualizado.tenant_id);
     this.gateway.emitPedidoActualizado(pedidoActualizado);
     return pedidoActualizado;
   }
 
   // ── SSE: pedidos en tiempo real ────────────────────────────
   async getPedidosPendientes(tenantId: string) {
-    return this.prisma.pedido.findMany({
+    const key = this.pedidosPendientesKey(tenantId);
+    const cached = await this.cacheManager.get<any[]>(key);
+    if (cached) return cached;
+
+    const data = await this.prisma.pedido.findMany({
       where: {
         tenant_id: tenantId,
         estado: { notIn: ['entregado', 'cancelado'] },
       },
+      take: 200,
       orderBy: { createdAt: 'asc' },
       include: {
         cliente: {
@@ -312,5 +342,8 @@ export class PedidosService {
         items: { include: { producto: true } },
       },
     });
+
+    await this.cacheManager.set(key, data, PEDIDOS_PENDIENTES_TTL);
+    return data;
   }
 }

@@ -12,6 +12,7 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: [],
+        navigateFallback: null,
         runtimeCaching: [],
       },
       devOptions: { enabled: false },
