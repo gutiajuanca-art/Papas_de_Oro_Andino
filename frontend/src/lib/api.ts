@@ -217,6 +217,7 @@ export const createProducto = (data: Partial<Producto>) =>
 export const updateProducto = (id: string, data: Partial<Producto>) =>
   api.patch<Producto>(`/productos/${id}`, data);
 export const deleteProducto = (id: string) => api.delete(`/productos/${id}`);
+export const permanentDeleteProducto = (id: string) => api.delete(`/productos/${id}/permanent`);
 
 // Pedidos
 export const getPedidosCliente = (clienteId: string) =>

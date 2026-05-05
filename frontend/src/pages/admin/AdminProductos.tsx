@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Loader2, X, Package, Upload } from 'lucide-react';
+import { Plus, Pencil, Trash2, Loader2, X, Package, Upload, Flame } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
-  getProductos, createProducto, updateProducto, deleteProducto, uploadImagen, Producto,
-  getCategorias, Categoria,
+  getProductos, createProducto, updateProducto, deleteProducto, permanentDeleteProducto,
+  uploadImagen, Producto, getCategorias, Categoria,
 } from '../../lib/api';
 import { formatCurrency } from '../../lib/helpers';
 
@@ -33,6 +33,21 @@ export default function AdminProductos() {
       setProductos((prev) => prev.filter((p) => p.id !== id));
       toast.success('Producto desactivado');
     } catch { toast.error('Error al desactivar'); }
+  };
+
+  const handlePermanentDelete = async (id: string) => {
+    if (!confirm('¿Eliminar este producto permanentemente? Esta acción no se puede deshacer.')) return;
+    try {
+      await permanentDeleteProducto(id);
+      setProductos((prev) => prev.filter((p) => p.id !== id));
+      toast.success('Producto eliminado permanentemente');
+    } catch (e: any) {
+      if (e.response?.data?.message === 'TIENE_PEDIDOS') {
+        toast.error('No se puede eliminar, tiene pedidos registrados. Puedes mantenerlo oculto.');
+      } else {
+        toast.error('Error al eliminar');
+      }
+    }
   };
 
   // Agrupar por categoría (solo las que tienen productos visibles)
@@ -121,6 +136,15 @@ export default function AdminProductos() {
                         >
                           <Trash2 size={15} className="text-red-400" />
                         </button>
+                        {!p.activo && (
+                          <button
+                            onClick={() => handlePermanentDelete(p.id)}
+                            className="w-9 h-9 bg-red-900/40 rounded-xl flex items-center justify-center active:scale-90 transition-transform"
+                            title="Eliminar permanentemente"
+                          >
+                            <Flame size={15} className="text-red-500" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
