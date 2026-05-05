@@ -95,6 +95,14 @@ export class ProductosService {
     return `catalogo:${tenantId ?? 'all'}`;
   }
 
+  private async invalidateCache(tenantId?: string | null) {
+    const keys = new Set([
+      this.catalogoKey(tenantId ?? undefined),
+      this.catalogoKey(undefined), // clave 'catalogo:all' usada por el cliente
+    ]);
+    await Promise.all([...keys].map((k) => this.cacheManager.del(k)));
+  }
+
   // Catálogo público con precio ya calculado para un cliente
   async findAllPublic(margen: number = 0, tenantId?: string) {
     const key = this.catalogoKey(tenantId);
@@ -138,14 +146,14 @@ export class ProductosService {
     const producto = await this.prisma.producto.create({
       data: { ...dto, tenant_id: tenantId },
     });
-    await this.cacheManager.del(this.catalogoKey(tenantId));
+    await this.invalidateCache(tenantId);
     return producto;
   }
 
   async update(id: string, dto: UpdateProductoDto) {
     await this.findOne(id);
     const producto = await this.prisma.producto.update({ where: { id }, data: dto });
-    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    await this.invalidateCache(producto.tenant_id);
     return producto;
   }
 
@@ -155,7 +163,7 @@ export class ProductosService {
       where: { id },
       data: { activo: false },
     });
-    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    await this.invalidateCache(producto.tenant_id);
     return producto;
   }
 
@@ -164,7 +172,7 @@ export class ProductosService {
       where: { id },
       data: { stock: { decrement: cantidad } },
     });
-    await this.cacheManager.del(this.catalogoKey(producto.tenant_id ?? undefined));
+    await this.invalidateCache(producto.tenant_id);
     return producto;
   }
 }
