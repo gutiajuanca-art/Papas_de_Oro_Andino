@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Inject } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { IsString, IsOptional, IsNumber, IsBoolean, Min } from 'class-validator';
@@ -165,6 +165,16 @@ export class ProductosService {
     });
     await this.invalidateCache(producto.tenant_id);
     return producto;
+  }
+
+  async permanentDelete(id: string) {
+    const producto = await this.findOne(id);
+    const pedidos = await this.prisma.pedidoItem.count({ where: { producto_id: id } });
+    if (pedidos > 0) {
+      throw new BadRequestException('TIENE_PEDIDOS');
+    }
+    await this.prisma.producto.delete({ where: { id } });
+    await this.invalidateCache(producto.tenant_id);
   }
 
   async ajustarStock(id: string, cantidad: number) {
