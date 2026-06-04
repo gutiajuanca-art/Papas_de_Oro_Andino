@@ -136,6 +136,7 @@ services:
           cpus: '0.1'
     networks:
       - papas_net
+      - sorteos_noana_net
 
 volumes:
   postgres_data:
@@ -145,3 +146,6 @@ volumes:
 networks:
   papas_net:
     driver: bridge
+  sorteos_noana_net:
+    external: true
+    name: sorteos_noana_net
